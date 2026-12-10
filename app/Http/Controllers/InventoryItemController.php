@@ -4,17 +4,60 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\InventoryItem;
+use Illuminate\Support\Facades\DB;
 
 class InventoryItemController extends Controller
 {
     /**
-     * Display all inventory items.
+     * Display inventory items with search and filters.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $inventoryItems = InventoryItem::orderBy('item_name', 'asc')->get();
+        $search = trim((string) $request->input('search'));
 
-        return view('inventory.index', compact('inventoryItems'));
+        $category = in_array(
+            $request->input('category'),
+            InventoryItem::CATEGORIES,
+            true
+        ) ? $request->input('category') : null;
+
+        $stock = array_key_exists(
+            (string) $request->input('stock'),
+            InventoryItem::STOCK_STATUSES
+        ) ? $request->input('stock') : null;
+
+        $inventoryItems = InventoryItem::query()
+            ->when(
+                $search !== '',
+                fn ($query) => $query->where(
+                    'item_name',
+                    'like',
+                    "%{$search}%"
+                )
+            )
+            ->when(
+                $category,
+                fn ($query) => $query->where('category', $category)
+            )
+            ->stockStatus($stock)
+            ->orderBy('item_name', 'asc')
+            ->get();
+
+        $summary = [
+            'items' => InventoryItem::count(),
+            'low' => InventoryItem::lowStock()->count(),
+            'value' => (float) InventoryItem::sum(
+                DB::raw('quantity * unit_price')
+            ),
+        ];
+
+        return view('inventory.index', compact(
+            'inventoryItems',
+            'summary',
+            'search',
+            'category',
+            'stock'
+        ));
     }
 
     /**
@@ -32,7 +75,7 @@ class InventoryItemController extends Controller
     {
         $validated = $request->validate([
             'item_name' => 'required|string|max:255',
-            'category' => 'required|in:Food,Beverage',
+            'category' => 'required|in:' . implode(',', InventoryItem::CATEGORIES),
             'unit' => 'required|in:kg,g,litre,ml,pcs,pack,bottle,can,box,bag',
             'quantity' => 'required|numeric|min:0',
             'minimum_stock' => 'required|numeric|min:0',
@@ -47,13 +90,13 @@ class InventoryItemController extends Controller
     }
 
     /**
-     * Display a specific inventory item.
+     * Display the selected inventory item.
      */
     public function show(string $id)
     {
         $inventoryItem = InventoryItem::findOrFail($id);
 
-        return view('inventory.edit', compact('inventoryItem'));
+        return view('inventory.show', compact('inventoryItem'));
     }
 
     /**
@@ -75,7 +118,7 @@ class InventoryItemController extends Controller
 
         $validated = $request->validate([
             'item_name' => 'required|string|max:255',
-            'category' => 'required|in:Food,Beverage',
+            'category' => 'required|in:' . implode(',', InventoryItem::CATEGORIES),
             'unit' => 'required|in:kg,g,litre,ml,pcs,pack,bottle,can,box,bag',
             'quantity' => 'required|numeric|min:0',
             'minimum_stock' => 'required|numeric|min:0',

@@ -5,6 +5,7 @@
 @section('content')
     @php
         $isAdmin = auth()->user()->isAdmin();
+        $isSupplier = auth()->user()->isSupplier();
 
         // Keep the other filter when switching one of them
         $link = fn (array $changes) => route('notifications.index', array_filter(array_merge(
@@ -16,7 +17,10 @@
     <x-page-header
         eyebrow="Notification Center"
         title="Notifications"
-        :description="'In-app alerts about stock levels, expiry dates, purchase orders and waste' . ($isAdmin ? ', and staff accounts' : '') . '. Read notifications stay here as your history.'">
+        :description="($isSupplier
+            ? 'In-app alerts about purchase orders placed with you by Chicago Chicken City'
+            : 'In-app alerts about stock levels, expiry dates, purchase orders and waste' . ($isAdmin ? ', and staff accounts' : ''))
+            . '. Read notifications stay here as your history.'">
         @if ($unreadCount > 0)
             <x-slot:actions>
                 <form method="POST" action="{{ route('notifications.read-all') }}" class="ccc-inline-form">
@@ -80,7 +84,7 @@
                     </x-empty-state>
                 @else
                     <x-empty-state icon="bell" title="No notifications yet">
-                        Stock, expiry and purchase order alerts will appear here as they happen.
+                        {{ $isSupplier ? 'New purchase orders and changes to your orders will appear here.' : 'Stock, expiry and purchase order alerts will appear here as they happen.' }}
                     </x-empty-state>
                 @endif
             @else
@@ -107,6 +111,16 @@
 
             <div class="ccc-card-body">
                 <ul class="ccc-help-list">
+                    @if ($isSupplier)
+                        <li>
+                            <x-notification-icon :notification="(object) ['data' => ['category' => 'purchase', 'severity' => 'info']]" />
+                            <span><strong>New purchase orders</strong> When Chicago Chicken City places an order with you and it is waiting for your response.</span>
+                        </li>
+                        <li>
+                            <x-notification-icon :notification="(object) ['data' => ['category' => 'purchase', 'severity' => 'warning']]" />
+                            <span><strong>Changed orders</strong> When a waiting order is updated or cancelled, or a rejected order is revised and sent back to you.</span>
+                        </li>
+                    @else
                     <li>
                         <x-notification-icon :notification="(object) ['data' => ['category' => 'stock', 'severity' => 'warning']]" />
                         <span><strong>Low or out of stock</strong> Once when an item reaches its minimum level and again if it runs out. The alert re-arms after restocking.</span>
@@ -119,9 +133,10 @@
                         <x-notification-icon :notification="(object) ['data' => ['category' => 'purchase', 'severity' => 'success']]" />
                         <span>
                             <strong>Purchase orders</strong>
-                            {{ $isAdmin ? 'When an order is created, placed, received or cancelled.' : 'When an order is marked as received.' }}
+                            {{ $isAdmin ? 'When an order is created, placed, received or cancelled, and when a supplier approves or rejects it.' : 'When an order is marked as received, and when a supplier approves or rejects it.' }}
                         </span>
                     </li>
+                    @endif
                     @if ($isAdmin)
                         <li>
                             <x-notification-icon :notification="(object) ['data' => ['category' => 'waste', 'severity' => 'warning']]" />

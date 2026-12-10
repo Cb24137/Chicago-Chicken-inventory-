@@ -9,6 +9,9 @@ class InventoryItem extends Model
 {
     public const CATEGORIES = ['Food', 'Beverage', 'Packaging', 'Other'];
 
+    // Units of measurement (also used for storage capacity in Module 3)
+    public const UNITS = ['kg', 'litre', 'pcs'];
+
     // Stock status filter value => label
     public const STOCK_STATUSES = [
         'in_stock' => 'In stock',
@@ -32,10 +35,45 @@ class InventoryItem extends Model
         'unit_price' => 'decimal:2',
     ];
 
-    // Purchase orders (Module 2) placed for this item
-    public function purchases()
+    // Purchase order lines (Module 2) for this item
+    public function purchaseItems()
     {
-        return $this->hasMany(Purchase::class);
+        return $this->hasMany(PurchaseItem::class);
+    }
+
+    // Storage locations holding this item (Module 3)
+    public function storageAssignments()
+    {
+        return $this->hasMany(StorageAssignment::class);
+    }
+
+    // Total kept in storage locations. Uses the "assigned_quantity" sum when
+    // the query loaded it (withAssignedQuantity), otherwise asks the database.
+    public function assignedQuantity(): float
+    {
+        return (float) (array_key_exists('assigned_quantity', $this->attributes)
+            ? $this->attributes['assigned_quantity']
+            : $this->storageAssignments()->sum('quantity'));
+    }
+
+    // Stock not yet assigned to any storage location (never below zero)
+    public function unassignedQuantity(): float
+    {
+        return max(0, round((float) $this->quantity - $this->assignedQuantity(), 2));
+    }
+
+    // Adds an "assigned_quantity" column without one query per item
+    public function scopeWithAssignedQuantity(Builder $query): Builder
+    {
+        return $query->withSum('storageAssignments as assigned_quantity', 'quantity');
+    }
+
+    // Items with stock that is not assigned to any storage location yet
+    public function scopeWithUnassignedStock(Builder $query): Builder
+    {
+        return $query->whereRaw(
+            'quantity > (select coalesce(sum(storage_assignments.quantity), 0) from storage_assignments where storage_assignments.inventory_item_id = inventory_items.id)'
+        );
     }
 
     // Items at or below their minimum stock level (includes out of stock)

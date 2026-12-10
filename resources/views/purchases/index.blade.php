@@ -10,7 +10,7 @@
     <x-page-header
         eyebrow="Purchase Management"
         title="Purchase Orders"
-        description="Create, track and receive purchase orders from your suppliers.">
+        description="Create, track and receive purchase orders from your suppliers. Suppliers approve or reject each new order in the supplier portal.">
         <x-slot:actions>
             <a href="{{ route('suppliers.index') }}" class="ccc-btn ccc-btn-secondary">
                 <x-icon name="supplier" /> Suppliers
@@ -25,7 +25,10 @@
         <x-stat-card label="Total orders" :value="number_format($summary['total'])" icon="purchase" meta="All purchase orders" />
         <x-stat-card label="Open orders" :value="number_format($summary['open'])" icon="clock" meta="Pending or ordered" />
         <x-stat-card label="Received" :value="number_format($summary['received'])" icon="receive" tone="success" meta="Goods confirmed received" />
-        <x-stat-card label="Total spending" :value="'RM ' . number_format($summary['spending'], 2)" icon="cash" meta="Excluding cancelled orders" />
+        <x-stat-card label="Total spending" :value="'RM ' . number_format($summary['spending'], 2)" icon="cash"
+                     :meta="$summary['unpriced'] > 0
+                         ? 'Priced orders only · ' . $summary['unpriced'] . ' ' . \Illuminate\Support\Str::plural('order', $summary['unpriced']) . ' not priced'
+                         : 'Excluding cancelled orders'" />
     </div>
 
     <section class="ccc-card ccc-card-clip" aria-label="Purchase orders">
@@ -47,6 +50,17 @@
                     @foreach ($statuses as $value => $label)
                         <option value="{{ $value }}" @selected($filters['status'] === $value)>{{ $label }}</option>
                     @endforeach
+                </select>
+            </div>
+
+            <div class="ccc-field">
+                <label for="approval" class="ccc-label">Supplier approval</label>
+                <select id="approval" name="approval" class="ccc-input">
+                    <option value="">All approvals</option>
+                    @foreach ($approvalStatuses as $value => $label)
+                        <option value="{{ $value }}" @selected($filters['approval'] === $value)>{{ $label }}</option>
+                    @endforeach
+                    <option value="none" @selected($filters['approval'] === 'none')>Before supplier approval</option>
                 </select>
             </div>
 
@@ -85,7 +99,7 @@
         @if ($purchases->isEmpty())
             @if ($isFiltered)
                 <x-empty-state icon="search" title="No purchase orders match your filters">
-                    Try a different search term, status, supplier or date range.
+                    Try a different search term, status, approval, supplier or date range.
                     <x-slot:action>
                         <a href="{{ route('purchases.index') }}" class="ccc-btn ccc-btn-secondary">Clear filters</a>
                     </x-slot:action>
@@ -105,12 +119,13 @@
                 <table class="ccc-table is-compact">
                     <thead>
                         <tr>
-                            <th scope="col">PO Number / Date</th>
+                            <th scope="col">Order Number</th>
                             <th scope="col">Supplier</th>
-                            <th scope="col">Product</th>
-                            <th scope="col" class="is-num">Quantity</th>
-                            <th scope="col" class="is-num">Total Cost (RM)</th>
+                            <th scope="col">Items</th>
+                            <th scope="col">Purchase Date</th>
+                            <th scope="col" class="is-num">Grand Total (RM)</th>
                             <th scope="col">Status</th>
+                            <th scope="col">Supplier Approval</th>
                             <th scope="col" class="is-actions">Actions</th>
                         </tr>
                     </thead>
@@ -121,21 +136,31 @@
                                     <a href="{{ route('purchases.show', $purchase) }}" class="ccc-cell-title ccc-nowrap">
                                         {{ $purchase->po_number }}
                                     </a>
-                                    <span class="ccc-cell-sub ccc-nowrap">{{ $purchase->purchase_date->format('d M Y') }}</span>
                                 </td>
                                 <td class="ccc-cell-min">{{ $purchase->supplier?->name ?? '—' }}</td>
-                                <td class="ccc-cell-min">
-                                    <span class="ccc-cell-title">{{ $purchase->item_name }}</span>
-                                    @if ($purchase->inventoryItem)
-                                        <span class="ccc-cell-sub">Linked to inventory</span>
+                                <td class="ccc-cell-wrap">
+                                    @php $count = $purchase->items->count(); @endphp
+                                    <span class="ccc-cell-title">{{ $count }} {{ \Illuminate\Support\Str::plural('item', $count) }}</span>
+                                    <span class="ccc-cell-sub">{{ $count === 1 ? $purchase->items->first()->item_name . ' · ' . $purchase->items->first()->quantityLabel() : $purchase->items->take(3)->pluck('item_name')->implode(', ') . ($count > 3 ? ', …' : '') }}</span>
+                                </td>
+                                <td class="ccc-nowrap">{{ $purchase->purchase_date->format('d M Y') }}</td>
+                                <td class="is-num">
+                                    @if ($purchase->isPriced())
+                                        <strong>{{ number_format((float) $purchase->total_cost, 2) }}</strong>
+                                    @else
+                                        <span class="ccc-muted">—</span>
+                                        <span class="ccc-cell-sub">Not priced</span>
                                     @endif
                                 </td>
-                                <td class="is-num">{{ (float) $purchase->quantity }} {{ $purchase->unit }}</td>
-                                <td class="is-num">
-                                    <strong>{{ number_format((float) $purchase->total_cost, 2) }}</strong>
-                                    <span class="ccc-cell-sub">@ {{ number_format((float) $purchase->unit_price, 2) }} / {{ $purchase->unit }}</span>
-                                </td>
                                 <td><x-status-badge :status="$purchase->status" /></td>
+                                <td>
+                                    <x-approval-badge :purchase="$purchase" />
+                                    @if ($purchase->isRejected() && $purchase->rejection_reason)
+                                        <span class="ccc-cell-sub ccc-cell-reason" title="{{ $purchase->rejection_reason }}">
+                                            {{ \Illuminate\Support\Str::limit($purchase->rejection_reason, 50) }}
+                                        </span>
+                                    @endif
+                                </td>
                                 <td class="is-actions">
                                     <div class="ccc-table-actions">
                                         <a href="{{ route('purchases.show', $purchase) }}"

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\InventoryItem;
 use App\Models\Purchase;
+use App\Models\StorageTemperatureReading;
 use App\Models\User;
 use App\Models\WasteExpiryRecord;
 use App\Notifications\InventoryAlert;
@@ -58,6 +59,21 @@ class AlertService
 
     // ---------- Purchase orders ----------
 
+    // A new order and its items are saved: tell the administrators, and ask
+    // the supplier to approve or reject it. (Called once the items exist.)
+    public function purchasePlaced(Purchase $purchase): void
+    {
+        if (Quiet::active()) {
+            return;
+        }
+
+        $this->purchaseCreated($purchase);
+
+        if ($purchase->isAwaitingApproval()) {
+            $this->purchaseAwaitingSupplier($purchase, 'new');
+        }
+    }
+
     public function purchaseCreated(Purchase $purchase): void
     {
         $this->send($this->admins(), new InventoryAlert(
@@ -82,6 +98,54 @@ class AlertService
         }
     }
 
+    // ---------- Supplier approval ----------
+
+    // Tells the supplier an order is waiting for their answer.
+    // $reason: new (just placed with them), updated (still waiting, terms
+    // changed) or resubmitted (revised after they rejected it).
+    public function purchaseAwaitingSupplier(Purchase $purchase, string $reason = 'new'): void
+    {
+        [$title, $message] = match ($reason) {
+            'resubmitted' => ['Purchase order revised', "Purchase Order {$purchase->po_number} was revised and is waiting for your response again."],
+            'updated' => ['Purchase order updated', "Purchase Order {$purchase->po_number} was updated and is waiting for your response."],
+            default => ['New purchase order', "New Purchase Order {$purchase->po_number} is waiting for your response."],
+        };
+
+        $this->send($this->supplierAccounts($purchase), new InventoryAlert(
+            'purchase', 'info', $title,
+            $message . " {$this->orderSummary($purchase, withSupplier: false)}.",
+            route('supplier.orders.show', $purchase, false)
+        ));
+    }
+
+    // A waiting order was cancelled, so the supplier no longer needs to answer
+    public function purchaseWithdrawnFromSupplier(Purchase $purchase): void
+    {
+        $this->send($this->supplierAccounts($purchase), new InventoryAlert(
+            'purchase', 'warning', 'Purchase order cancelled',
+            "Purchase Order {$purchase->po_number} has been cancelled by Chicago Chicken City. No response is needed.",
+            route('supplier.orders.show', $purchase, false)
+        ));
+    }
+
+    // The supplier approved or rejected: tell staff and administrators
+    public function purchaseDecided(Purchase $purchase): void
+    {
+        $alert = $purchase->isApproved()
+            ? new InventoryAlert(
+                'purchase', 'success', 'Order approved by supplier',
+                "Purchase Order {$purchase->po_number} has been approved by the supplier ({$purchase->supplier?->name}).",
+                route('purchases.show', $purchase, false)
+            )
+            : new InventoryAlert(
+                'purchase', 'critical', 'Order rejected by supplier',
+                "Purchase Order {$purchase->po_number} has been rejected by the supplier ({$purchase->supplier?->name}). Reason: {$purchase->rejection_reason}",
+                route('purchases.show', $purchase, false)
+            );
+
+        $this->send($this->everyone(), $alert);
+    }
+
     // ---------- Expiry ----------
 
     // Alerts once when a received delivery is within the expiry window
@@ -104,7 +168,7 @@ class AlertService
 
         $this->send($this->everyone(), new InventoryAlert(
             'expiry', $days < 0 ? 'critical' : 'warning', $days < 0 ? 'Delivery expired' : 'Approaching expiry',
-            "Warning: {$purchase->item_name} from {$purchase->po_number} {$when}.",
+            "Warning: {$purchase->itemNames()} from {$purchase->po_number} {$when}.",
             route('purchases.show', $purchase, false)
         ));
 
@@ -121,6 +185,21 @@ class AlertService
             'waste', 'warning', 'Waste recorded',
             "New waste record: {$this->amount($record->quantity)} {$record->unit} of {$record->item_name} ({$record->reason}).",
             route('waste-expiry.show', $record, false)
+        ));
+    }
+
+    // ---------- Storage (Module 3) ----------
+
+    // A manually recorded temperature is outside the location's limits
+    public function temperatureOutOfRange(StorageTemperatureReading $reading): void
+    {
+        $location = $reading->storageLocation;
+
+        $this->send($this->everyone(), new InventoryAlert(
+            'storage', 'critical', 'Storage temperature warning',
+            "{$location->name}: {$reading->temperatureLabel()} recorded at {$reading->recorded_at->format('g:i A, d M')} is "
+            . strtolower($reading->statusLabel()) . " (safe range {$location->temperatureLimitsLabel()}).",
+            route('storage-locations.show', $location, false)
         ));
     }
 
@@ -174,11 +253,22 @@ class AlertService
         return $this->recipients(adminsOnly: true);
     }
 
+    // Internal alerts go to active administrators and staff, never to suppliers
     private function recipients(bool $adminsOnly): Collection
     {
-        return User::query()
+        return User::internal()
             ->when($adminsOnly, fn ($query) => $query->where('role', 'admin'))
             ->when($this->excludeActor ? auth()->id() : null, fn ($query, $actorId) => $query->whereKeyNot($actorId))
+            ->get();
+    }
+
+    // Active login accounts of the order's supplier
+    private function supplierAccounts(Purchase $purchase): Collection
+    {
+        return User::query()
+            ->where('role', 'supplier')
+            ->where('is_active', true)
+            ->where('supplier_id', $purchase->supplier_id)
             ->get();
     }
 
@@ -189,10 +279,21 @@ class AlertService
         }
     }
 
-    private function orderSummary(Purchase $purchase): string
+    // e.g. "Chicken Breast 2 kg, Tomatoes 3 kg, total RM 47.00 from Fresh Farm"
+    private function orderSummary(Purchase $purchase, bool $withSupplier = true): string
     {
-        return "{$purchase->item_name}, {$this->amount($purchase->quantity)} {$purchase->unit}, RM "
-            . number_format((float) $purchase->total_cost, 2) . ' from ' . ($purchase->supplier?->name ?? 'unknown supplier');
+        $items = $purchase->items;
+        $listed = $items->take(3)
+            ->map(fn ($line) => "{$line->item_name} {$this->amount($line->quantity)} " . Purchase::unitShort($line->unit))
+            ->implode(', ');
+
+        if ($items->count() > 3) {
+            $listed .= ' and ' . ($items->count() - 3) . ' more ' . ($items->count() - 3 === 1 ? 'item' : 'items');
+        }
+
+        return $listed
+            . ($purchase->isPriced() ? ', total RM ' . number_format((float) $purchase->total_cost, 2) : '')
+            . ($withSupplier ? ' from ' . ($purchase->supplier?->name ?? 'unknown supplier') : '');
     }
 
     private function amount($value): string

@@ -13,7 +13,7 @@ class PurchaseReport
 {
     public function build(ReportFilters $filters): array
     {
-        $orders = Purchase::with('supplier')
+        $orders = Purchase::with(['supplier', 'items'])
             ->whereDate('purchase_date', '>=', $filters->from->toDateString())
             ->whereDate('purchase_date', '<=', $filters->to->toDateString())
             ->when($filters->get('supplier_id'), fn ($query, $supplierId) => $query->where('supplier_id', $supplierId))
@@ -27,6 +27,8 @@ class PurchaseReport
         $active = $orders->where('status', '!=', 'cancelled');
         $counts = $orders->countBy('status');
         $total = fn (Collection $rows) => round($rows->sum(fn ($order) => (float) $order->total_cost), 2);
+        // New orders are priced when received, so open orders may have no price yet
+        $openUnpriced = $open->whereNull('total_cost')->count();
 
         $bySupplier = $active->groupBy('supplier_id')
             ->map(fn (Collection $rows) => [
@@ -39,13 +41,20 @@ class PurchaseReport
             ->sortByDesc('spent')
             ->values();
 
-        $products = $active->groupBy(fn ($order) => mb_strtolower(trim($order->item_name)) . '|' . $order->unit)
+        // Products come from the order lines (an order can hold several);
+        // spending per product is the received lines' subtotals
+        $lines = $active->flatMap(fn (Purchase $order) => $order->items->map(fn ($line) => [
+            'order' => $order,
+            'line' => $line,
+        ]));
+
+        $products = $lines->groupBy(fn ($row) => mb_strtolower(trim($row['line']->item_name)) . '|' . $row['line']->unit)
             ->map(fn (Collection $rows) => [
-                'name' => $rows->first()->item_name,
-                'unit' => $rows->first()->unit,
-                'orders' => $rows->count(),
-                'quantity' => round($rows->sum(fn ($order) => (float) $order->quantity), 2),
-                'spent' => $total($rows->where('status', 'received')),
+                'name' => $rows->first()['line']->item_name,
+                'unit' => $rows->first()['line']->unit,
+                'orders' => $rows->pluck('order.id')->unique()->count(),
+                'quantity' => round($rows->sum(fn ($row) => (float) $row['line']->quantity), 2),
+                'spent' => round($rows->where('order.status', 'received')->sum(fn ($row) => (float) $row['line']->subtotal), 2),
             ])
             ->sortBy([['orders', 'desc'], ['spent', 'desc']])
             ->take(10)
@@ -62,7 +71,9 @@ class PurchaseReport
                     'meta' => sprintf('%d pending · %d ordered · %d received', $counts['pending'] ?? 0, $counts['ordered'] ?? 0, $counts['received'] ?? 0),
                 ],
                 ['label' => 'Spent', 'value' => 'RM ' . number_format($total($received), 2), 'meta' => 'Received orders'],
-                ['label' => 'Committed', 'value' => 'RM ' . number_format($total($open), 2), 'meta' => 'Pending and ordered orders'],
+                ['label' => 'Committed', 'value' => 'RM ' . number_format($total($open), 2), 'meta' => $openUnpriced > 0
+                    ? "Priced pending and ordered orders · {$openUnpriced} not priced yet"
+                    : 'Pending and ordered orders'],
                 ['label' => 'Cancelled orders', 'value' => number_format($counts['cancelled'] ?? 0), 'meta' => 'Not counted as spending'],
             ],
             'charts' => [
@@ -101,25 +112,42 @@ class PurchaseReport
                 [
                     'title' => 'Purchase orders',
                     'columns' => [
-                        'PO number' => 'code', 'Purchase date' => 'date', 'Supplier' => 'text', 'Product' => 'text',
-                        'Quantity' => 'number', 'Unit' => 'text', 'Unit price (RM)' => 'money', 'Total (RM)' => 'money', 'Status' => 'text',
+                        'PO number' => 'code', 'Purchase date' => 'date', 'Supplier' => 'text', 'Items' => 'number',
+                        'Products' => 'text', 'Grand total (RM)' => 'money', 'Status' => 'text',
                     ],
                     'rows' => $orders->map(fn (Purchase $order) => [
                         $order->po_number,
                         $order->purchase_date,
                         $order->supplier?->name ?? '—',
-                        $order->item_name,
-                        (float) $order->quantity,
-                        $order->unit,
-                        (float) $order->unit_price,
-                        (float) $order->total_cost,
+                        $order->items->count(),
+                        $order->items->pluck('item_name')->implode(', '),
+                        // Not priced: shown as "—" (blank in CSV), never 0.00
+                        $order->total_cost === null ? null : (float) $order->total_cost,
                         $order->statusLabel(),
                     ])->all(),
+                    'empty' => 'No purchase orders match these filters.',
+                ],
+                [
+                    'title' => 'Order items',
+                    'columns' => [
+                        'PO number' => 'code', 'Product' => 'text', 'Quantity' => 'number', 'Unit' => 'text',
+                        'Unit price (RM)' => 'money', 'Subtotal (RM)' => 'money', 'Status' => 'text',
+                    ],
+                    'rows' => $orders->flatMap(fn (Purchase $order) => $order->items->map(fn ($line) => [
+                        $order->po_number,
+                        $line->item_name,
+                        (float) $line->quantity,
+                        Purchase::unitShort($line->unit),
+                        $line->unit_price === null ? null : (float) $line->unit_price,
+                        $line->subtotal === null ? null : (float) $line->subtotal,
+                        $order->statusLabel(),
+                    ]))->all(),
                     'empty' => 'No purchase orders match these filters.',
                 ],
             ],
             'notes' => [
                 'Spent counts received orders only. Committed is the value of pending and ordered orders.',
+                'Each item is priced from Food & Beverage Inventory when it is ordered. An order\'s grand total is the sum of its item subtotals, so totals are counted once per order.',
                 'Cancelled orders are listed but never counted as spending.',
             ],
         ];

@@ -2,6 +2,28 @@
 
 Food & Beverage Inventory Management System for Chicago Chicken City (Laravel 12).
 
+## Project structure
+
+The code is organised by module. Each module has its own folder for controllers, form requests, services, views and tests; Eloquent models stay together in `app/Models`.
+
+| Module | Controllers (`app/Http/Controllers/`) | Views (`resources/views/`) | Tests (`tests/Feature/`) |
+| --- | --- | --- | --- |
+| Inventory (Module 1) | `Inventory/` | `inventory/` | `Inventory/` |
+| Suppliers & Purchase Orders (Module 2) | `Purchasing/` | `suppliers/`, `purchases/` | `Purchasing/` |
+| Supplier Portal (Module 2) | `SupplierPortal/` | `supplier-portal/` | `Purchasing/` |
+| Storage (Module 3) | `Storage/` | `storage/` | `Storage/` |
+| Waste & Expiry (Module 4) | `WasteExpiry/` | `waste-expiry/` | `WasteExpiry/` |
+| Reports & Analytics | `Reports/` | `reports/` | `Reports/` |
+| Dashboards | `DashboardController.php` | `dashboard/` | `Analytics/` |
+| Administration | `Admin/` | `admin/` | `Admin/` |
+| Sign-in | `Auth/` | `auth/` | `Authentication/` |
+| Notifications | `NotificationController.php` | `notifications/` | `Notifications/` |
+
+Validation is in `app/Http/Requests/<Module>/`, business logic in `app/Services/<Module>/` (`Purchasing`, `Storage`, `Analytics`; `AlertService` is shared) and the report builders in `app/Reports/`. All routes are in `routes/web.php`.
+
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** - the full architecture: modules, models and relationships, controllers, validation, services, routes and permissions, database tables, tests, and how to add a feature.
+- **[REFACTORING_VERIFICATION.md](REFACTORING_VERIFICATION.md)** - how the code reorganisation was verified, the later fixes for simultaneous changes (addendum, stages D3 to H5), and the known remaining defects.
+
 ## Database setup (XAMPP MySQL)
 
 The project uses **MySQL from XAMPP only**. Each team member has their own local databases; nobody shares database files through GitHub.
@@ -66,13 +88,29 @@ php artisan tinker
 
 The admin can then create staff accounts from **Staff Management**.
 
-### 6. Run the tests
+### 6. Start the application
+
+With MySQL running in XAMPP:
 
 ```bash
-php artisan test
+php artisan serve
 ```
 
-Tests always use the separate `chicago_chicken_inventory_test` database (set in `phpunit.xml`) and refuse to run against any database whose name does not end in `_test`, so they never touch your real data.
+Then open <http://127.0.0.1:8000> and sign in. After pulling changes that move or add classes or views, run `composer dump-autoload` and `php artisan view:clear` if a page reports a missing class or view.
+
+### 7. Run the tests
+
+> **Warning:** the tests empty the database they run on. They must only ever use the separate `chicago_chicken_inventory_test` database. Do not change `DB_DATABASE` in `phpunit.xml`, and create that database before the first run (step 1).
+
+```bash
+php artisan test                               # all tests
+php artisan test tests/Feature/Purchasing      # one module's tests
+php artisan test --filter=QA02BSupplierApprovalRequiredTest   # one test class
+```
+
+Tests always use the separate `chicago_chicken_inventory_test` database (set in `phpunit.xml`) and refuse to run against any database whose name does not end in `_test`, so they never touch your real data. If you have cached the configuration (`php artisan config:cache`), run `php artisan config:clear` first. The expected result is 296 tests passing (4,429 assertions); see [ARCHITECTURE.md](ARCHITECTURE.md#13-automated-tests) for how the tests are organised.
+
+The full run takes a few minutes. Most of that time is spent in the concurrency tests (`PurchaseOrderConcurrencyTest`, `PurchaseOrderStaleVersionTest`, `InventoryConcurrencyTest`). They start a second PHP process (with the same PHP that runs the tests) to send a request at the same moment, and they rebuild the test database before and after each test.
 
 ### If MySQL is not running
 
@@ -113,3 +151,4 @@ php artisan inventory:check-alerts
 - Never commit `.env` or database exports (`*.sql`) - they are git-ignored because they contain passwords and private data.
 - Changes to the database structure go in a new migration file; do not edit migrations that teammates have already run.
 - Shared demo data belongs in a seeder (`database/seeders`), not in a database file.
+- New code follows the module folders above; see "Adding a new feature" in [ARCHITECTURE.md](ARCHITECTURE.md#14-adding-a-new-feature). Run `php artisan test` before sharing a change.

@@ -1,0 +1,235 @@
+/* ==========================================================================
+   Module 3: Food Storage & Inventory Location Management
+   Extends ccc-app.css with the few styles the storage pages need.
+   Uses the shared design tokens (--ccc-*) so it follows the app theme.
+   ========================================================================== */
+
+/* ---------- Capacity meter (green when fine, amber near full, red over) ---------- */
+
+.ccc-meter.is-good {
+    background: var(--ccc-success-bg);
+}
+
+.ccc-meter.is-good > span {
+    background: var(--ccc-status-good);
+}
+
+.ccc-capacity {
+    display: grid;
+    gap: 6px;
+    min-width: 150px;
+}
+
+.ccc-capacity .ccc-meter {
+    width: 100%;
+}
+
+.ccc-capacity-text {
+    color: var(--ccc-muted);
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
+.ccc-capacity-text strong {
+    color: var(--ccc-brown);
+}
+
+/* ---------- Quantities grouped by unit ("20 kg · 50 pcs") ---------- */
+
+.ccc-unit-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.ccc-unit-list .ccc-badge {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Key figures row (item page, details page) ---------- */
+
+.ccc-storage-figures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 0;
+    border-bottom: 1px solid var(--ccc-row-line);
+}
+
+.ccc-storage-figures > div {
+    padding: 14px 20px;
+    border-top: 1px solid var(--ccc-row-line);
+}
+
+.ccc-storage-figures > div + div {
+    border-left: 1px solid var(--ccc-row-line);
+}
+
+.ccc-storage-figures dt {
+    margin-bottom: 4px;
+    color: var(--ccc-muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.ccc-storage-figures dd {
+    margin: 0;
+    color: var(--ccc-brown);
+    font-size: 18px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.ccc-storage-figures dd.is-attention {
+    color: var(--ccc-orange-text);
+}
+
+/* ---------- Temperatures ---------- */
+
+.ccc-temp {
+    color: var(--ccc-brown);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ccc-temp.is-warning {
+    color: var(--ccc-danger);
+}
+
+.ccc-manual-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: var(--ccc-muted);
+    font-size: 12.5px;
+}
+
+.ccc-manual-note .ccc-icon {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    margin-top: 1px;
+    color: var(--ccc-info);
+}
+
+/* ---------- Simple row lists inside cards ---------- */
+
+.ccc-row-list {
+    margin: 0;
+    padding: 0 20px 6px;
+    list-style: none;
+}
+
+.ccc-row-list > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 14px;
+    padding: 12px 0;
+    border-top: 1px solid var(--ccc-row-line);
+}
+
+.ccc-row-list > li:first-child {
+    border-top: 0;
+}
+
+.ccc-row-list .ccc-row-main {
+    min-width: 0;
+    flex: 1 1 220px;
+}
+
+.ccc-row-list .ccc-row-side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+/* ---------- Forms ---------- */
+
+/* Unit shown after the number, e.g. [ 20 ][ kg ] */
+.ccc-input-group.is-suffix .ccc-input {
+    border-radius: 10px 0 0 10px;
+}
+
+.ccc-input-group.is-suffix .ccc-input-addon {
+    min-width: 54px;
+    justify-content: center;
+    border: 1px solid var(--ccc-border-strong);
+    border-left: 0;
+    border-radius: 0 10px 10px 0;
+}
+
+.ccc-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--ccc-warning-border);
+    border-radius: 10px;
+    background: var(--ccc-warning-bg);
+    color: var(--ccc-brown);
+    font-size: 13.5px;
+    cursor: pointer;
+}
+
+.ccc-check input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 1px 0 0;
+    accent-color: var(--ccc-orange-strong);
+}
+
+/* Live "after the transfer" preview */
+.ccc-preview {
+    padding: 14px 16px;
+    border: 1px dashed #f1d6b9;
+    border-radius: 12px;
+    background: var(--ccc-cream);
+    color: var(--ccc-text);
+    font-size: 13.5px;
+}
+
+.ccc-preview strong {
+    color: var(--ccc-brown);
+}
+
+.ccc-preview ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+/* Two equal columns (the shared .ccc-grid-2 is 2:1) */
+.ccc-grid-2.is-even {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1100px) {
+    .ccc-grid-2.is-even {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .ccc-storage-figures {
+        grid-template-columns: 1fr;
+    }
+
+    .ccc-storage-figures > div + div {
+        border-left: 0;
+    }
+
+    .ccc-row-list {
+        padding: 0 16px 6px;
+    }
+}

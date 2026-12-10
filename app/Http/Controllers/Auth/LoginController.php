@@ -21,7 +21,31 @@ class LoginController extends Controller
         ]);
 
         if (Auth::attempt($credentials)) {
+            $user = Auth::user();
+
+            // Disabled accounts cannot sign in
+            if (! $user->is_active) {
+                Auth::logout();
+
+                return back()->withErrors([
+                    'email' => 'This account has been disabled. Please contact the administrator.',
+                ])->onlyInput('email');
+            }
+
             $request->session()->regenerate();
+
+            // Each role opens its own dashboard. Suppliers only return to a
+            // link inside the supplier portal, never to a staff page.
+            if ($user->isSupplier()) {
+                $intended = (string) $request->session()->pull('url.intended');
+                $portal = url('/supplier');
+
+                return redirect()->to(
+                    $intended === $portal || str_starts_with($intended, $portal . '/')
+                        ? $intended
+                        : route('supplier.dashboard')
+                );
+            }
 
             return redirect()->intended('/dashboard');
         }

@@ -6,7 +6,7 @@
     <x-page-header
         eyebrow="Purchase Management"
         title="Create Purchase Order"
-        description="Order stock from a supplier. A purchase order number is generated automatically when you save."
+        description="Order one or more items from a supplier. Prices come from Food & Beverage Inventory, and the order number and date are set automatically."
         :back="route('purchases.index')"
         back-label="Back to purchase orders" />
 

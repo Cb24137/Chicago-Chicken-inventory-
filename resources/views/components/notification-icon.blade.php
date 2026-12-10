@@ -6,6 +6,7 @@
         'expiry' => 'expiry',
         'purchase' => 'purchase',
         'waste' => 'waste',
+        'storage' => 'storage',
         'staff' => 'staff',
     ][$notification->data['category'] ?? ''] ?? 'bell';
 

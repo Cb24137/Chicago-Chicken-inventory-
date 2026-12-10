@@ -27,9 +27,19 @@ class ActivityObserver
             ['created_at', 'updated_at', 'received_at', 'expiry_alert_sent_at']
         );
 
-        if ($changed !== []) {
-            $this->log($model, 'updated', 'Updated', $changed);
+        if ($changed === []) {
+            return;
         }
+
+        // Taking a storage location into or out of use gets its own entry
+        if ($model instanceof StorageLocation && in_array('is_active', $changed, true)) {
+            $action = $model->is_active ? 'activated' : 'deactivated';
+            $this->log($model, $action, ucfirst($action), array_values(array_diff($changed, ['is_active'])), 'also updated');
+
+            return;
+        }
+
+        $this->log($model, 'updated', 'Updated', $changed);
     }
 
     public function deleted(Model $model): void
@@ -37,7 +47,7 @@ class ActivityObserver
         $this->log($model, 'deleted', 'Deleted');
     }
 
-    private function log(Model $model, string $action, string $verb, array $changedFields = []): void
+    private function log(Model $model, string $action, string $verb, array $changedFields = [], ?string $fieldsLabel = null): void
     {
         if (Quiet::active()) {
             return;
@@ -46,7 +56,8 @@ class ActivityObserver
         [$module, $subject] = match (true) {
             $model instanceof InventoryItem => ['inventory', "inventory item “{$model->item_name}”"],
             $model instanceof Supplier => ['supplier', "supplier “{$model->name}”"],
-            $model instanceof Purchase => ['purchase', "purchase order {$model->po_number} ({$model->item_name})"],
+            // The order's items are saved after the order itself, so the supplier is named instead
+            $model instanceof Purchase => ['purchase', "purchase order {$model->po_number}" . ($model->supplier ? " from {$model->supplier->name}" : '')],
             $model instanceof StorageLocation => ['storage', "storage location “{$model->name}”"],
             $model instanceof WasteExpiryRecord => ['waste', "waste record for “{$model->item_name}”"],
         };
@@ -54,10 +65,13 @@ class ActivityObserver
         $description = "{$verb} {$subject}";
 
         if ($changedFields !== []) {
-            $description .= ': ' . implode(', ', array_map(
+            $fields = implode(', ', array_map(
                 fn ($field) => str_replace('_', ' ', $field),
                 $changedFields
             ));
+
+            // "Updated …: name" or "Deactivated … (also updated name)"
+            $description .= $fieldsLabel ? " ({$fieldsLabel} {$fields})" : ": {$fields}";
         }
 
         ActivityLog::record($module, $action, $model, $description);

@@ -45,7 +45,15 @@
         <article class="ccc-kpi">
             <h3 class="ccc-kpi-label"><span class="ccc-kpi-icon"><x-icon name="purchase" /></span> Pending purchase orders</h3>
             <p class="ccc-kpi-value">{{ $awaiting['count'] }} <small>{{ $plural('order', $awaiting['count']) }}</small></p>
-            <p class="ccc-kpi-meta"><strong>{{ $money($awaiting['value']) }}</strong> awaiting delivery (pending + ordered)</p>
+            <p class="ccc-kpi-meta">
+                @if ($awaiting['unpriced'] > 0 && $awaiting['unpriced'] === $awaiting['count'])
+                    Awaiting delivery (pending + ordered) · priced when received
+                @elseif ($awaiting['unpriced'] > 0)
+                    <strong>{{ $money($awaiting['value']) }}</strong> priced · {{ $awaiting['unpriced'] }} more priced when received
+                @else
+                    <strong>{{ $money($awaiting['value']) }}</strong> awaiting delivery (pending + ordered)
+                @endif
+            </p>
             <p class="ccc-kpi-foot">
                 <span class="ccc-delta is-neutral">
                     @if ($awaiting['oldest'])

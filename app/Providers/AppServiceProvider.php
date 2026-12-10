@@ -2,7 +2,7 @@
 
 namespace App\Providers;
 
-use App\Http\Controllers\ReportController;
+use App\Http\Controllers\Reports\ReportController;
 use App\Models\InventoryItem;
 use App\Models\Purchase;
 use App\Models\StorageLocation;
@@ -51,17 +51,23 @@ class AppServiceProvider extends ServiceProvider
             $model::observe(AlertObserver::class);
         }
 
-        // Admins can open every report; staff only the operational ones
-        Gate::define('view-report', fn (User $user, string $report) => $user->isAdmin()
-            || in_array($report, ReportController::STAFF_REPORTS, true));
+        // Module 3 storage management: administrators and staff, never suppliers
+        Gate::define('manage-storage', fn (User $user) => in_array($user->role, User::INTERNAL_ROLES, true));
 
-        // Notification bell and sidebar count on every signed-in page
+        // Admins can open every report; staff only the operational ones; suppliers none
+        Gate::define('view-report', fn (User $user, string $report) => $user->isAdmin()
+            || ($user->isStaff() && in_array($report, ReportController::STAFF_REPORTS, true)));
+
+        // Notification bell and sidebar counts on every signed-in page
         View::composer('layouts.app', function ($view) {
             $user = auth()->user();
 
             $view->with([
                 'unreadNotificationCount' => $user ? $user->unreadNotifications()->count() : 0,
                 'latestNotifications' => $user ? $user->notifications()->latest()->take(6)->get() : collect(),
+                'supplierPendingCount' => $user?->isSupplier() && $user->supplier_id
+                    ? Purchase::forSupplier($user->supplier_id)->awaitingApproval()->count()
+                    : 0,
             ]);
         });
     }

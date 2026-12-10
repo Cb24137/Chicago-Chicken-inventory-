@@ -30,6 +30,12 @@ class ActivityLog extends Model
         return $this->belongsTo(User::class);
     }
 
+    // The record the entry is about (null once that record is deleted)
+    public function subject()
+    {
+        return $this->morphTo();
+    }
+
     // Save one activity entry for the signed-in user
     public static function record(string $module, string $action, Model $subject, string $description): self
     {

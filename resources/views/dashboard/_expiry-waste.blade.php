@@ -29,12 +29,16 @@
         @else
             <ul class="ccc-watch-list ccc-mb">
                 @foreach ($expiryWatch as $delivery)
-                    @php $days = $delivery->daysUntilExpiry(); @endphp
+                    @php
+                        $days = $delivery->daysUntilExpiry();
+                        // A one-item delivery can fill in the waste record for that item
+                        $onlyItem = $delivery->items->count() === 1 ? $delivery->items->first() : null;
+                    @endphp
                     <li class="ccc-watch-item">
                         <div>
-                            <a href="{{ route('purchases.show', $delivery) }}" class="ccc-cell-title">{{ $delivery->item_name }}</a>
+                            <a href="{{ route('purchases.show', $delivery) }}" class="ccc-cell-title">{{ $delivery->itemNames(2) }}</a>
                             <span class="ccc-cell-sub">
-                                {{ $delivery->po_number }} · {{ (float) $delivery->quantity }} {{ $delivery->unit }} · expiry {{ $delivery->expiry_date->format('d M Y') }}
+                                {{ $delivery->po_number }} · {{ $onlyItem ? $onlyItem->quantityLabel() : $delivery->items->count() . ' items' }} · expiry {{ $delivery->expiry_date->format('d M Y') }}
                             </span>
                         </div>
                         <span class="ccc-badge {{ $days < 0 ? 'is-danger' : 'is-warning' }}">
@@ -49,12 +53,12 @@
                                 Expires in {{ $days }} days
                             @endif
                         </span>
-                        <a href="{{ route('waste-expiry.create', [
-                                'item_name' => $delivery->item_name,
-                                'unit' => $wasteUnits[$delivery->unit] ?? null,
+                        <a href="{{ route('waste-expiry.create', array_filter([
+                                'item_name' => $onlyItem?->item_name,
+                                'unit' => $onlyItem ? ($wasteUnits[$onlyItem->unit] ?? null) : null,
                                 'reason' => 'expired',
                                 'expiry_date' => $delivery->expiry_date->toDateString(),
-                            ]) }}"
+                            ])) }}"
                            class="ccc-btn ccc-btn-soft ccc-btn-sm">
                             Record waste
                         </a>

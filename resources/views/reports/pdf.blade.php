@@ -96,7 +96,7 @@
     </style>
 </head>
 <body>
-    {{-- "Page X of Y" is added on the right by ReportController after rendering --}}
+    {{-- "Page X of Y" is added on the right by ReportExporter after rendering --}}
     <div class="footer">
         <table>
             <tr>

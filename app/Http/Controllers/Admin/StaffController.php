@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StaffAccountRequest;
 use App\Models\User;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rules\Password;
 
+// Administration: staff accounts (admin only)
 class StaffController extends Controller
 {
     // Display all staff members
@@ -16,35 +16,20 @@ class StaffController extends Controller
             ->latest()
             ->paginate(10);
 
-        return view('manage-staff', compact('staff'));
+        return view('admin.staff.index', compact('staff'));
     }
 
     // Show create staff form
     public function create()
     {
-        return view('create-staff');
+        return view('admin.staff.create');
     }
 
     // Store new staff account
-    public function store(Request $request)
+    public function store(StaffAccountRequest $request)
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => [
-                'required',
-                'email',
-                'max:255',
-                'unique:users,email'
-            ],
-            'password' => [
-                'required',
-                'confirmed',
-                Password::min(5)
-            ],
-        ]);
-
         // New accounts receive staff role by default
-        User::create($validated);
+        User::create($request->validated());
 
         return redirect()
             ->route('admin.staff.index')
@@ -56,31 +41,13 @@ class StaffController extends Controller
     {
         abort_unless($staff->isStaff(), 404);
 
-        return view('edit-staff', compact('staff'));
+        return view('admin.staff.edit', compact('staff'));
     }
 
-    // Update Staff Account
-    public function update(Request $request, User $staff)
+    // Update Staff Account (the request gives 404 for accounts that are not staff)
+    public function update(StaffAccountRequest $request, User $staff)
     {
-        abort_unless($staff->isStaff(), 404);
-
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-
-            'email' => [
-                'required',
-                'email',
-                'max:255',
-                \Illuminate\Validation\Rule::unique('users', 'email')
-                    ->ignore($staff->id),
-            ],
-
-            'password' => [
-                'nullable',
-                'confirmed',
-                Password::min(5),
-            ],
-        ]);
+        $validated = $request->validated();
 
         $staff->name = $validated['name'];
         $staff->email = $validated['email'];

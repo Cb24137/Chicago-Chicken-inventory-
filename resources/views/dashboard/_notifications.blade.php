@@ -6,7 +6,7 @@
                 Your notifications
             </h2>
             <p class="ccc-card-subtitle">
-                {{ $unreadCount }} unread · stock, expiry and purchase order alerts
+                {{ $unreadCount }} unread · {{ $notificationTopics ?? 'stock, expiry and purchase order alerts' }}
             </p>
         </div>
         <a href="{{ route('notifications.index') }}" class="ccc-card-link">
@@ -17,7 +17,7 @@
     <div class="ccc-card-body">
         @if ($notifications->isEmpty())
             <x-empty-state icon="bell" title="No notifications yet" compact>
-                Stock, expiry and delivery alerts will appear here.
+                {{ $notificationEmptyText ?? 'Stock, expiry and delivery alerts will appear here.' }}
             </x-empty-state>
         @else
             <ul class="ccc-note-list">

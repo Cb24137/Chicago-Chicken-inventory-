@@ -4,7 +4,7 @@ namespace App\Reports;
 
 use App\Models\Purchase;
 use App\Models\StorageLocation;
-use App\Services\BusinessMetrics;
+use App\Services\Analytics\BusinessMetrics;
 use App\Support\ReportingPeriod;
 use Illuminate\Support\Str;
 
@@ -52,7 +52,8 @@ class OperationalSummaryReport
             'summary' => [
                 ['label' => 'Inventory value', 'value' => $money($inventory['value']), 'meta' => $inventory['items'] . ' items in stock today'],
                 ['label' => 'Purchase expenditure', 'value' => $money($spent['value']), 'meta' => $spent['orders'] . ' received ' . Str::plural('order', $spent['orders'])],
-                ['label' => 'Awaiting delivery', 'value' => $money($awaiting['value']), 'meta' => $awaiting['count'] . ' pending or ordered ' . Str::plural('order', $awaiting['count'])],
+                ['label' => 'Awaiting delivery', 'value' => $money($awaiting['value']), 'meta' => $awaiting['count'] . ' pending or ordered ' . Str::plural('order', $awaiting['count'])
+                    . ($awaiting['unpriced'] > 0 ? " · {$awaiting['unpriced']} not priced yet" : '')],
                 [
                     'label' => 'Estimated waste cost',
                     'value' => $money($waste['cost']),
@@ -95,7 +96,8 @@ class OperationalSummaryReport
                         ['Waste records', (string) $waste['records'], (string) $wasteBefore['records'], $change($waste['records'], $wasteBefore['records']), 'By record date'],
                         ['Inventory value', $money($inventory['value']), '—', '—', 'Quantity × recorded unit price, today'],
                         ['Items needing replenishment', (string) ($alerts['out'] + $alerts['low']), '—', '—', "{$alerts['out']} out of stock, {$alerts['low']} at or below the minimum level, today"],
-                        ['Orders awaiting delivery', $awaiting['count'] . ' (' . $money($awaiting['value']) . ')', '—', '—', 'Pending and ordered orders of any date'],
+                        ['Orders awaiting delivery', $awaiting['count'] . ' (' . $money($awaiting['value']) . ')', '—', '—', 'Pending and ordered orders of any date'
+                            . ($awaiting['unpriced'] > 0 ? "; the value covers priced orders only ({$awaiting['unpriced']} not priced yet)" : '')],
                         ['Deliveries expired or expiring', (string) ($alerts['expired'] + $alerts['expiring']), '—', '—', 'Received deliveries expired in the last 7 days or expiring within ' . config('inventory.expiry_alert_days') . ' days'],
                         ['Active storage locations', StorageLocation::where('is_active', true)->count() . ' of ' . StorageLocation::count(), '—', '—', 'Today'],
                     ],
@@ -138,6 +140,7 @@ class OperationalSummaryReport
             'notes' => [
                 "Compared with {$previous->label()}: the same days before the selected period, so part months are compared like for like.",
                 'Purchase expenditure counts received orders only. Pending and ordered orders are awaiting delivery, and cancelled orders are never counted.',
+                'Purchase orders are priced from Food & Beverage Inventory when they are placed; values only include orders that have a price.',
                 'Inventory value, replenishment, expiry and storage figures describe today; they are not historical.',
                 'Waste cost is an estimate from the current unit price of the inventory item with the same name; records without a match are not priced.',
             ],

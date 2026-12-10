@@ -17,7 +17,7 @@
         <span class="ccc-visually-hidden">Open navigation menu</span>
     </button>
 
-    <a href="{{ route('dashboard') }}" class="ccc-brand">
+    <a href="{{ route($currentUser->homeRoute()) }}" class="ccc-brand">
         <img src="{{ asset('images/chicago-logo-transparent.png') }}"
              alt="Chicago Chicken City">
         <span class="ccc-brand-text">
@@ -81,7 +81,10 @@
             <span class="ccc-avatar" aria-hidden="true">{{ $initials }}</span>
             <span class="ccc-user-text">
                 <strong>{{ $currentUser->name }}</strong>
-                <span class="ccc-role-badge">{{ $currentUser->isAdmin() ? 'Administrator' : 'Staff' }}</span>
+                <span class="ccc-role-badge"
+                      @if ($currentUser->isSupplier() && $currentUser->supplier) title="{{ $currentUser->supplier->name }}" @endif>
+                    {{ $currentUser->roleLabel() }}
+                </span>
             </span>
         </div>
 

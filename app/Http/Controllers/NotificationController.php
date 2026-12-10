@@ -15,7 +15,10 @@ class NotificationController extends Controller
         $filter = $request->input('filter') === 'unread' ? 'unread' : 'all';
 
         $categories = InventoryAlert::CATEGORIES;
-        if (! $user->isAdmin()) {
+        if ($user->isSupplier()) {
+            // Suppliers only receive purchase order notifications
+            $categories = array_intersect_key($categories, ['purchase' => true]);
+        } elseif (! $user->isAdmin()) {
             unset($categories['staff']);
         }
 

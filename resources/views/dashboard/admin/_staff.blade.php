@@ -1,14 +1,16 @@
 {{-- Section 5: staff management (the routes behind it are admin-only middleware) --}}
 @php
     // What each role can open, as enforced by the routes, gates and middleware
+    // [area, administrator, staff, supplier]
     $access = [
-        ['Executive dashboard', true, false],
-        ['Daily operations dashboard', false, true],
-        ['Inventory, suppliers, purchase orders, storage and waste', true, true],
-        ['Inventory, storage and waste reports', true, true],
-        ['Purchase, supplier and operational summary reports', true, false],
-        ['Notifications', true, true],
-        ['Staff management', true, false],
+        ['Executive dashboard', true, false, false],
+        ['Daily operations dashboard', false, true, false],
+        ['Inventory, suppliers, purchase orders, storage and waste', true, true, false],
+        ['Inventory, storage and waste reports', true, true, false],
+        ['Purchase, supplier and operational summary reports', true, false, false],
+        ['Notifications', true, true, true],
+        ['Staff management and supplier accounts', true, false, false],
+        ['Supplier portal: approve or reject own orders', false, false, true],
     ];
     $initials = fn (string $name) => collect(preg_split('/\s+/', trim($name)))->filter()->take(2)
         ->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('');
@@ -23,6 +25,7 @@
         <div class="ccc-page-actions">
             <a href="{{ route('admin.staff.index') }}" class="ccc-btn ccc-btn-primary ccc-btn-sm"><x-icon name="staff" /> Manage Staff</a>
             <a href="{{ route('admin.staff.create') }}" class="ccc-btn ccc-btn-secondary ccc-btn-sm"><x-icon name="plus" /> Add Staff</a>
+            <a href="{{ route('admin.supplier-accounts.index') }}" class="ccc-btn ccc-btn-secondary ccc-btn-sm"><x-icon name="lock" /> Supplier Accounts</a>
         </div>
     </div>
 
@@ -64,19 +67,20 @@
             <h3 class="ccc-subheading">Roles and access levels</h3>
             <div class="ccc-table-wrap">
                 <table class="ccc-access-table">
-                    <caption class="ccc-visually-hidden">What administrators and staff can open</caption>
+                    <caption class="ccc-visually-hidden">What administrators, staff and suppliers can open</caption>
                     <thead>
                         <tr>
                             <th scope="col">Area</th>
                             <th scope="col">Administrator</th>
                             <th scope="col">Staff</th>
+                            <th scope="col">Supplier</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($access as [$area, $admin, $staff])
+                        @foreach ($access as [$area, $admin, $staff, $supplier])
                             <tr>
                                 <th scope="row">{{ $area }}</th>
-                                @foreach ([$admin, $staff] as $allowed)
+                                @foreach ([$admin, $staff, $supplier] as $allowed)
                                     <td class="{{ $allowed ? 'is-yes' : 'is-no' }}">
                                         <x-icon :name="$allowed ? 'check' : 'close'" />
                                         <span class="ccc-visually-hidden">{{ $allowed ? 'Yes' : 'No' }}</span>

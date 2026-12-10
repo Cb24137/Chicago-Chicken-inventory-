@@ -34,7 +34,9 @@
         <x-stat-card label="Total order value"
                      :value="'RM ' . number_format($summary['orderValue'], 2)"
                      icon="cash"
-                     meta="Orders not cancelled · order value, not money paid" />
+                     :meta="$summary['unpriced'] > 0
+                         ? 'Priced orders only · ' . $summary['unpriced'] . ' ' . \Illuminate\Support\Str::plural('order', $summary['unpriced']) . ' not priced'
+                         : 'Orders not cancelled · order value, not money paid'" />
     </div>
 
     <section class="ccc-card ccc-card-clip" aria-label="Suppliers">
@@ -95,6 +97,11 @@
                                     <a href="{{ route('purchases.index', ['supplier_id' => $supplier->id]) }}" class="ccc-cell-sub ccc-text-link">
                                         {{ $supplier->purchases_count }} purchase {{ \Illuminate\Support\Str::plural('order', $supplier->purchases_count) }}
                                     </a>
+                                    @if ($supplier->account)
+                                        <span class="ccc-badge {{ $supplier->account->is_active ? 'is-success' : 'is-neutral' }} ccc-badge-sm ccc-mt-xs">
+                                            <x-icon name="user" /> Portal {{ $supplier->account->is_active ? 'active' : 'disabled' }}
+                                        </span>
+                                    @endif
                                 </td>
                                 <td class="ccc-nowrap">{{ $supplier->phone ?: '—' }}</td>
                                 <td>{{ $supplier->email ?: '—' }}</td>
@@ -106,13 +113,19 @@
                                            class="ccc-btn ccc-btn-secondary ccc-btn-sm">
                                             <x-icon name="plus" /> New Order
                                         </a>
+                                        <a href="{{ route('suppliers.show', $supplier) }}"
+                                           class="ccc-btn ccc-btn-secondary ccc-btn-sm"
+                                           title="View details of {{ $supplier->name }}">
+                                            <x-icon name="eye" /> View
+                                        </a>
+
                                         <a href="{{ route('suppliers.edit', $supplier) }}" class="ccc-btn ccc-btn-soft ccc-btn-sm">
                                             <x-icon name="edit" /> Edit
                                         </a>
 
-                                        @if ($supplier->purchases_count > 0)
+                                        @if ($supplier->purchases_count > 0 || $supplier->account)
                                             <button type="button" class="ccc-btn ccc-btn-danger ccc-btn-sm" disabled
-                                                    title="Suppliers with purchase orders cannot be deleted">
+                                                    title="{{ $supplier->account ? 'Suppliers with a portal account cannot be deleted' : 'Suppliers with purchase orders cannot be deleted' }}">
                                                 <x-icon name="trash" /> Delete
                                             </button>
                                         @else

@@ -24,14 +24,10 @@ class AlertObserver
             return;
         }
 
+        // (New purchase orders are reported by PurchaseController once their
+        // items are saved - see AlertService::purchasePlaced)
         if ($model instanceof InventoryItem) {
             $this->alerts->checkStock($model);
-        } elseif ($model instanceof Purchase) {
-            // An order created as already received is reported as received
-            $model->status === 'received'
-                ? $this->alerts->purchaseStatusChanged($model)
-                : $this->alerts->purchaseCreated($model);
-            $this->alerts->checkExpiry($model);
         } elseif ($model instanceof WasteExpiryRecord) {
             $this->alerts->wasteRecorded($model);
         } elseif ($model instanceof User) {
@@ -55,6 +51,28 @@ class AlertObserver
             if ($model->wasChanged(['status', 'expiry_date'])) {
                 $this->alerts->checkExpiry($model);
             }
+
+            $this->supplierApprovalChanged($model);
+        }
+    }
+
+    // Staff edits that the supplier needs to know about. (The supplier's own
+    // decision is reported by SupplierApproval; changed items of a waiting
+    // order are reported by PurchaseController, as items are saved separately.)
+    private function supplierApprovalChanged(Purchase $purchase): void
+    {
+        if ($purchase->approval_status !== 'pending') {
+            return;
+        }
+
+        if ($purchase->wasChanged('status') && $purchase->status === 'cancelled') {
+            $this->alerts->purchaseWithdrawnFromSupplier($purchase);
+        } elseif (! $purchase->isAwaitingApproval()) {
+            return;
+        } elseif ($purchase->wasChanged('approval_status')) {
+            $this->alerts->purchaseAwaitingSupplier($purchase, 'resubmitted');
+        } elseif ($purchase->wasChanged('supplier_id')) {
+            $this->alerts->purchaseAwaitingSupplier($purchase, 'new');
         }
     }
 

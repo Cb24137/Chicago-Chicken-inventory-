@@ -14,6 +14,7 @@ class InventoryAlert extends Notification
         'expiry' => 'Expiry',
         'purchase' => 'Purchase orders',
         'waste' => 'Waste',
+        'storage' => 'Storage',
         'staff' => 'Staff accounts',
     ];
 

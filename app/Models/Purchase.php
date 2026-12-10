@@ -20,6 +20,14 @@ class Purchase extends Model
         'cancelled' => 'Cancelled',
     ];
 
+    // Supplier approval, separate from the fulfilment status above.
+    // NULL means the order was placed before supplier approval existed.
+    public const APPROVAL_STATUSES = [
+        'pending' => 'Pending',
+        'approved' => 'Approved',
+        'rejected' => 'Rejected',
+    ];
+
     // Units of measurement (stored value => label)
     public const UNITS = [
         'kg' => 'Kilograms (kg)',
@@ -31,6 +39,17 @@ class Purchase extends Model
         'bottles' => 'Bottles',
     ];
 
+    // Short unit names for quantities, e.g. "2 kg", "5 L", "12 pcs"
+    public const UNIT_SHORT = [
+        'kg' => 'kg',
+        'g' => 'g',
+        'litres' => 'L',
+        'ml' => 'mL',
+        'pieces' => 'pcs',
+        'boxes' => 'boxes',
+        'bottles' => 'bottles',
+    ];
+
     // Order units that can be added to each Module 1 inventory unit,
     // with the multiplier used to convert them (e.g. 500 g = 0.5 kg)
     public const INVENTORY_UNIT_FACTORS = [
@@ -39,18 +58,32 @@ class Purchase extends Model
         'pcs' => ['pieces' => 1],
     ];
 
+    // New order lines are ordered in the inventory item's own unit
+    public const ORDER_UNIT_FOR_STOCK_UNIT = [
+        'kg' => 'kg',
+        'litre' => 'litres',
+        'pcs' => 'pieces',
+    ];
+
+    // Order-level fields. The products are in purchase_items; the old
+    // single-item columns (item_name, quantity, unit, unit_price,
+    // inventory_item_id) are a read-only copy for orders made before
+    // multi-item orders, and are no longer written.
     protected $fillable = [
         'supplier_id',
-        'inventory_item_id',
-        'item_name',
-        'quantity',
-        'unit',
-        'unit_price',
         'total_cost',
         'purchase_date',
         'status',
         'notes',
         'expiry_date',
+    ];
+
+    // New orders wait for the supplier's answer. The approval columns are
+    // not fillable: only the supplier's decision (SupplierApproval) and a
+    // staff resubmission change them.
+    protected $attributes = [
+        'status' => 'pending',
+        'approval_status' => 'pending',
     ];
 
     protected $casts = [
@@ -63,6 +96,7 @@ class Purchase extends Model
         'stock_added_at' => 'datetime',
         'expiry_date' => 'date',
         'expiry_alert_sent_at' => 'datetime',
+        'approval_responded_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -100,15 +134,66 @@ class Purchase extends Model
         return $this->belongsTo(Supplier::class);
     }
 
-    // Optional link to a Food & Beverage inventory item
-    public function inventoryItem()
+    // The products on this order (one or more lines)
+    public function items()
     {
-        return $this->belongsTo(InventoryItem::class);
+        return $this->hasMany(PurchaseItem::class)->orderBy('id');
+    }
+
+    /**
+     * Save an order and its lines together. Each line needs
+     * inventory_item_id, item_name, quantity, unit and unit_price; its
+     * subtotal and the order total are worked out here.
+     */
+    public static function createWithItems(array $attributes, array $lines): self
+    {
+        return DB::transaction(function () use ($attributes, $lines) {
+            $lines = array_map(fn (array $line) => $line + [
+                'subtotal' => isset($line['unit_price'])
+                    ? PurchaseItem::calculateSubtotal($line['quantity'], $line['unit_price'])
+                    : null,
+            ], $lines);
+
+            $priced = ! in_array(null, array_column($lines, 'subtotal'), true);
+
+            $order = new static($attributes);
+            $order->total_cost = $priced ? PurchaseItem::sumAmounts(array_column($lines, 'subtotal')) : null;
+            $order->save();
+            $order->items()->createMany($lines);
+
+            return $order->setRelation('items', $order->items()->get());
+        });
+    }
+
+    // Supplier account that approved or rejected the order
+    public function approvalResponder()
+    {
+        return $this->belongsTo(User::class, 'approval_responded_by');
     }
 
     public function scopeNotCancelled(Builder $query): Builder
     {
         return $query->where('status', '!=', 'cancelled');
+    }
+
+    public function scopeForSupplier(Builder $query, int $supplierId): Builder
+    {
+        return $query->where('supplier_id', $supplierId);
+    }
+
+    // No price recorded (only possible for orders made before prices were
+    // taken from the inventory)
+    public function scopeUnpriced(Builder $query): Builder
+    {
+        return $query->whereNull('total_cost');
+    }
+
+    // Waiting for the supplier's answer. Only orders not yet ordered can be
+    // answered: cancelled orders need no answer, and an order that has been
+    // ordered or received can no longer be approved or rejected.
+    public function scopeAwaitingApproval(Builder $query): Builder
+    {
+        return $query->where('approval_status', 'pending')->where('status', 'pending');
     }
 
     // Pending or ordered: goods still to be received
@@ -135,9 +220,50 @@ class Purchase extends Model
             : null;
     }
 
-    public static function calculateTotal($quantity, $unitPrice): float
+    public function isPriced(): bool
     {
-        return round((float) $quantity * (float) $unitPrice, 2);
+        return $this->total_cost !== null;
+    }
+
+    public static function unitShort(?string $unit): string
+    {
+        return self::UNIT_SHORT[$unit] ?? (string) $unit;
+    }
+
+    // "Chicken Breast, Tomatoes and Cooking Oil" (at most $limit names)
+    public function itemNames(int $limit = 3): string
+    {
+        $names = $this->items->pluck('item_name');
+
+        if ($names->count() <= $limit) {
+            return $names->count() > 1
+                ? $names->slice(0, -1)->implode(', ') . ' and ' . $names->last()
+                : (string) $names->first();
+        }
+
+        $more = $names->count() - $limit;
+
+        return $names->take($limit)->implode(', ') . ' and ' . $more . ' more';
+    }
+
+    // One item: "Chicken Breast · 2 kg"; several: "3 items — Chicken Breast, Tomatoes, Cooking Oil"
+    public function itemsSummary(): string
+    {
+        $items = $this->items;
+
+        if ($items->count() === 1) {
+            return $items->first()->item_name . ' · ' . $items->first()->quantityLabel();
+        }
+
+        return $items->count() . ' items — ' . $items->take(3)->pluck('item_name')->implode(', ')
+            . ($items->count() > 3 ? ', …' : '');
+    }
+
+    // Item summary plus the total, e.g. for the supplier's confirmation dialog
+    public function summaryText(): string
+    {
+        return $this->itemsSummary()
+            . ($this->isPriced() ? ' · RM ' . number_format((float) $this->total_cost, 2) : '');
     }
 
     // Convert an order quantity into an inventory item's unit.
@@ -160,76 +286,142 @@ class Purchase extends Model
         return self::STATUSES[$this->status] ?? ucfirst((string) $this->status);
     }
 
+    public function approvalLabel(): string
+    {
+        return self::APPROVAL_STATUSES[$this->approval_status] ?? 'Before supplier approval';
+    }
+
+    // Same rule as scopeAwaitingApproval()
+    public function isAwaitingApproval(): bool
+    {
+        return $this->approval_status === 'pending' && $this->status === 'pending';
+    }
+
+    public function isApproved(): bool
+    {
+        return $this->approval_status === 'approved';
+    }
+
+    public function isRejected(): bool
+    {
+        return $this->approval_status === 'rejected';
+    }
+
     public function hasAddedStock(): bool
     {
         return $this->stock_added_at !== null;
     }
 
+    /**
+     * The supplier has approved the order, so it may be ordered and received.
+     *
+     * Orders with no approval record (NULL) were placed before supplier
+     * approval existed and keep working as before. New orders can never be
+     * NULL: approval_status is not fillable and defaults to 'pending' in the
+     * model and the database, so they always wait for the supplier.
+     */
+    public function isClearedForFulfilment(): bool
+    {
+        return $this->approval_status === 'approved' || $this->approval_status === null;
+    }
+
+    // Only an order the supplier approved (or a legacy order) can be received.
+    // A pending order waits for the supplier; a rejected one must be revised
+    // and resubmitted, or cancelled.
     public function canBeReceived(): bool
+    {
+        return in_array($this->status, ['pending', 'ordered'], true) && $this->isClearedForFulfilment();
+    }
+
+    public function canBeMarkedOrdered(): bool
+    {
+        return $this->status === 'pending' && $this->isClearedForFulfilment();
+    }
+
+    // Received orders are part of the stock history and stay as they are
+    public function canBeCancelled(): bool
     {
         return in_array($this->status, ['pending', 'ordered'], true);
     }
 
-    /**
-     * Add this order's quantity to the linked inventory item.
-     *
-     * Runs only for received orders that are linked to an inventory item,
-     * and only once per order. Returns the quantity added (in the
-     * inventory item's unit), or null when no stock was added.
-     */
-    public function addReceivedStock(): ?float
+    // Lines that cannot be added to their inventory item's stock (e.g. an
+    // older line ordered in boxes for an item stocked in kg)
+    public function incompatibleItems()
     {
-        if ($this->status !== 'received' || $this->hasAddedStock() || ! $this->inventoryItem) {
-            return null;
+        return $this->items->filter(fn (PurchaseItem $line) => $line->inventoryItem
+            && self::convertToInventoryUnit(1, $line->unit, $line->inventoryItem->unit) === null);
+    }
+
+    /**
+     * Add every linked line's quantity to its inventory item's stock.
+     *
+     * Runs only for received orders, and only once per order. Lines without
+     * an inventory item are skipped. Returns what was added:
+     * [['name' => 'Chicken Breast', 'quantity' => 2.0, 'unit' => 'kg'], ...]
+     */
+    public function addReceivedStock(): array
+    {
+        if ($this->status !== 'received' || $this->hasAddedStock()) {
+            return [];
         }
 
-        $item = $this->inventoryItem;
-        $quantity = self::convertToInventoryUnit((float) $this->quantity, $this->unit, $item->unit);
+        $lines = $this->items()->with('inventoryItem')->get()
+            ->map(fn (PurchaseItem $line) => [
+                $line,
+                $line->inventoryItem
+                    ? self::convertToInventoryUnit((float) $line->quantity, $line->unit, $line->inventoryItem->unit)
+                    : null,
+            ])
+            ->filter(fn (array $pair) => $pair[1] !== null);
 
-        if ($quantity === null) {
-            return null;
+        if ($lines->isEmpty()) {
+            return [];
         }
 
-        return DB::transaction(function () use ($item, $quantity) {
+        return DB::transaction(function () use ($lines) {
             $now = now();
 
             // Claim the order first so it can never add stock twice,
             // even if "receive" is submitted twice at the same time.
             $claimed = static::whereKey($this->getKey())
                 ->whereNull('stock_added_at')
-                ->update([
-                    'stock_added_at' => $now,
-                    'stock_added_quantity' => $quantity,
-                ]);
+                ->update(['stock_added_at' => $now]);
 
             if ($claimed === 0) {
-                return null;
+                return [];
             }
 
-            InventoryItem::whereKey($item->getKey())->increment('quantity', $quantity);
+            $added = [];
 
-            // Restocked items get their low-stock alert re-armed
-            app(AlertService::class)->checkStock($item->fresh());
+            foreach ($lines as [$line, $quantity]) {
+                $item = $line->inventoryItem;
 
-            $this->forceFill([
-                'stock_added_at' => $now,
-                'stock_added_quantity' => $quantity,
-            ])->syncOriginal();
+                InventoryItem::whereKey($item->getKey())->increment('quantity', $quantity);
+                $line->forceFill(['stock_added_quantity' => $quantity])->save();
 
-            ActivityLog::record(
-                'inventory',
-                'received',
-                $item,
-                sprintf(
-                    'Received %s %s of “%s” into stock from %s',
-                    rtrim(rtrim(number_format($quantity, 2, '.', ''), '0'), '.'),
-                    $item->unit,
-                    $item->item_name,
-                    $this->po_number
-                )
-            );
+                // Restocked items get their low-stock alert re-armed
+                app(AlertService::class)->checkStock($item->fresh());
 
-            return $quantity;
+                ActivityLog::record(
+                    'inventory',
+                    'received',
+                    $item,
+                    sprintf(
+                        'Received %s %s of “%s” into stock from %s',
+                        rtrim(rtrim(number_format($quantity, 2, '.', ''), '0'), '.'),
+                        $item->unit,
+                        $item->item_name,
+                        $this->po_number
+                    )
+                );
+
+                $added[] = ['name' => $item->item_name, 'quantity' => $quantity, 'unit' => $item->unit];
+            }
+
+            $this->forceFill(['stock_added_at' => $now])->syncOriginal();
+            $this->unsetRelation('items');
+
+            return $added;
         });
     }
 }

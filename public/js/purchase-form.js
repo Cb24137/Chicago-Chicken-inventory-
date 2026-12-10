@@ -1,133 +1,258 @@
-// Purchase order form: live total cost and inventory unit guidance.
-// The server recalculates the total before saving, so this is only a preview.
+// Purchase order form: add and remove item rows, show each item's unit and
+// saved price, and preview subtotals and the grand total. Prices are never
+// typed in: the server recalculates everything from the inventory prices,
+// so these figures are only a preview.
 (function () {
     'use strict';
 
     var form = document.querySelector('[data-purchase-form]');
+    var body = form ? form.querySelector('[data-po-rows]') : null;
+    var template = form ? form.querySelector('[data-po-template]') : null;
 
-    if (!form) {
+    if (!form || !body || !template) {
         return;
     }
 
-    var quantity = form.querySelector('#quantity');
-    var unitPrice = form.querySelector('#unit_price');
-    var total = form.querySelector('[data-total]');
-    var item = form.querySelector('#inventory_item_id');
-    var productName = form.querySelector('#item_name');
-    var unit = form.querySelector('#unit');
-    var unitHint = form.querySelector('[data-unit-hint]');
-    var status = form.querySelector('#status');
-    var receiveHint = form.querySelector('[data-receive-hint]');
+    var catalogue = JSON.parse(form.getAttribute('data-catalogue') || '{}');
+    var maxItems = parseInt(form.getAttribute('data-max-items'), 10) || 50;
+    var addButton = form.querySelector('[data-po-add]');
+    var totalOutput = form.querySelector('[data-po-total]');
+    var money = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-    var unitFactors = JSON.parse(form.getAttribute('data-unit-factors') || '{}');
-    var unitLabels = JSON.parse(form.getAttribute('data-unit-labels') || '{}');
-    var money = new Intl.NumberFormat('en-MY', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
+    // New rows get keys after the highest existing one (items[KEY][...])
+    var nextKey = 0;
+    form.querySelectorAll('[data-po-item]').forEach(function (select) {
+        var match = select.name.match(/^items\[(\d+)\]/);
+        if (match) {
+            nextKey = Math.max(nextKey, parseInt(match[1], 10) + 1);
+        }
     });
 
-    function selectedItem() {
-        if (!item || item.disabled) {
+    function rows() {
+        return Array.prototype.slice.call(body.querySelectorAll('[data-po-row]'));
+    }
+
+    // Money in whole sen, so the preview matches the server's rounding
+    function toSen(value) {
+        return Math.round(parseFloat(value) * 100);
+    }
+
+    function subtotalSen(quantity, price) {
+        var hundredths = Math.round(parseFloat(quantity) * 100);
+        return Math.floor((hundredths * toSen(price) + 50) / 100);
+    }
+
+    function rm(sen) {
+        return 'RM ' + money.format(sen / 100);
+    }
+
+    // The server accepts at most two decimal places (Laravel's decimal:0,2,
+    // same pattern). An invalid quantity is never rounded or previewed here:
+    // the row asks for a valid one instead, so no second rounding rule exists.
+    var PRECISION_MESSAGE = 'Enter at most 2 decimal places (for example 2.35).';
+
+    function hasTooManyDecimals(text) {
+        var match = /^[+-]?\d*\.?(\d*)$/.exec(text);
+
+        return text !== '' && (!match || match[1].length > 2);
+    }
+
+    function showPrecisionHint(quantity, invalid) {
+        var cell = quantity.parentNode;
+        var hint = cell.querySelector('[data-po-precision]');
+        var hintId = quantity.id + '-precision';
+        var describedBy = (quantity.getAttribute('aria-describedby') || '').split(' ').filter(function (id) {
+            return id && id !== hintId;
+        });
+
+        if (invalid && !hint) {
+            hint = document.createElement('p');
+            hint.className = 'ccc-field-error';
+            hint.id = hintId;
+            hint.setAttribute('data-po-precision', '');
+            hint.textContent = PRECISION_MESSAGE;
+            cell.appendChild(hint);
+        }
+
+        if (hint) {
+            hint.hidden = !invalid;
+        }
+
+        if (invalid) {
+            describedBy.push(hintId);
+            quantity.setAttribute('aria-invalid', 'true');
+        } else {
+            quantity.removeAttribute('aria-invalid');
+        }
+
+        if (describedBy.length) {
+            quantity.setAttribute('aria-describedby', describedBy.join(' '));
+        } else {
+            quantity.removeAttribute('aria-describedby');
+        }
+
+        // The browser also refuses to submit it, with the same message
+        quantity.setCustomValidity(invalid ? PRECISION_MESSAGE : '');
+    }
+
+    // Unit and price for a row: an item already on the order keeps the price
+    // it was ordered at; any other item uses its saved inventory price
+    function rowDetails(row) {
+        var select = row.querySelector('[data-po-item]');
+        var itemId = select.value;
+
+        if (itemId && row.getAttribute('data-line-item') === itemId) {
+            return {
+                unit: row.getAttribute('data-line-unit'),
+                price: row.getAttribute('data-line-price'),
+                whole: row.getAttribute('data-line-whole') === '1'
+            };
+        }
+
+        var item = catalogue[itemId];
+
+        return item ? { unit: item.unit, price: String(item.price), whole: item.whole } : null;
+    }
+
+    // The row's subtotal in sen; null when its quantity has too many decimals
+    function updateRow(row) {
+        var details = rowDetails(row);
+        var quantity = row.querySelector('[data-po-quantity]');
+        var unitCell = row.querySelector('[data-po-unit]');
+        var priceCell = row.querySelector('[data-po-price]');
+        var subtotalCell = row.querySelector('[data-po-subtotal]');
+        var tooPrecise = hasTooManyDecimals(quantity.value.trim());
+
+        showPrecisionHint(quantity, tooPrecise);
+
+        if (!details) {
+            unitCell.textContent = '—';
+            priceCell.textContent = '—';
+            subtotalCell.textContent = '—';
+            return 0;
+        }
+
+        // Pieces are counted in whole numbers
+        quantity.step = details.whole ? '1' : '0.01';
+        quantity.min = details.whole ? '1' : '0.01';
+
+        unitCell.textContent = details.unit;
+        priceCell.textContent = details.price === '' || details.price === null
+            ? '—'
+            : rm(toSen(details.price)) + ' / ' + details.unit;
+
+        if (tooPrecise) {
+            subtotalCell.textContent = '—';
             return null;
         }
 
-        var option = item.options[item.selectedIndex];
-        return option && option.value ? option : null;
-    }
+        var value = parseFloat(quantity.value);
 
-    function allowedUnits(option) {
-        return Object.keys(unitFactors[option.getAttribute('data-unit')] || {});
-    }
-
-    // Total Cost = Quantity x Unit Price
-    function updateTotal() {
-        var q = parseFloat(quantity.value);
-        var p = parseFloat(unitPrice.value);
-        var value = isFinite(q) && isFinite(p) ? Math.round(q * p * 100) / 100 : 0;
-
-        total.textContent = 'RM ' + money.format(value);
-    }
-
-    function updateUnitHint() {
-        if (!unitHint) {
-            return;
+        if (!(value > 0) || details.price === '' || details.price === null) {
+            subtotalCell.textContent = '—';
+            return 0;
         }
 
-        var option = selectedItem();
+        var sen = subtotalSen(value, details.price);
+        subtotalCell.textContent = rm(sen);
 
-        if (!option) {
-            unitHint.textContent = unitHint.getAttribute('data-default');
-            unitHint.classList.remove('is-warning');
-            return;
-        }
-
-        var allowed = allowedUnits(option);
-        var names = allowed.map(function (key) { return unitLabels[key] || key; });
-        var fits = allowed.indexOf(unit.value) !== -1;
-
-        unitHint.textContent = names.length
-            ? '“' + option.getAttribute('data-name') + '” is stocked in ' + option.getAttribute('data-unit') +
-              '. Order in ' + names.join(' or ') + ' so received stock can be added.'
-            : '“' + option.getAttribute('data-name') + '” uses a unit that cannot be received automatically.';
-        unitHint.classList.toggle('is-warning', !fits);
+        return sen;
     }
 
-    function updateReceiveHint() {
-        if (!receiveHint || !status) {
-            return;
-        }
+    // The same item can only be added once: hide it from the other rows
+    function updateChoices() {
+        var chosen = rows().map(function (row) {
+            return row.querySelector('[data-po-item]').value;
+        });
 
-        var option = selectedItem();
+        rows().forEach(function (row) {
+            var select = row.querySelector('[data-po-item]');
 
-        receiveHint.hidden = status.value !== 'received';
-        receiveHint.textContent = option
-            ? 'Saving as Received adds this quantity to “' + option.getAttribute('data-name') +
-              '” stock. Stock is added only once per order.'
-            : 'No inventory item is linked, so saving as Received will not change stock levels.';
-    }
-
-    var autoName = selectedItem() ? selectedItem().getAttribute('data-name') : null;
-
-    if (item) {
-        item.addEventListener('change', function () {
-            var option = selectedItem();
-
-            if (option) {
-                // Fill the product name unless the user typed their own
-                if (productName.value.trim() === '' || productName.value === autoName) {
-                    productName.value = option.getAttribute('data-name');
+            Array.prototype.forEach.call(select.options, function (option) {
+                if (option.value) {
+                    var takenElsewhere = option.value !== select.value && chosen.indexOf(option.value) !== -1;
+                    option.disabled = takenElsewhere;
+                    option.hidden = takenElsewhere;
                 }
-                autoName = option.getAttribute('data-name');
-
-                // Switch to a unit the inventory item can receive
-                var allowed = allowedUnits(option);
-                if (allowed.length && allowed.indexOf(unit.value) === -1) {
-                    unit.value = allowed[0];
-                }
-
-                if (unitPrice.value === '' && unit.value === allowed[0]) {
-                    unitPrice.value = option.getAttribute('data-price');
-                }
-            }
-
-            updateUnitHint();
-            updateReceiveHint();
-            updateTotal();
+            });
         });
     }
 
-    quantity.addEventListener('input', updateTotal);
-    unitPrice.addEventListener('input', updateTotal);
+    function update() {
+        var total = 0;
+        var incomplete = false;
 
-    if (unit) {
-        unit.addEventListener('change', updateUnitHint);
+        rows().forEach(function (row) {
+            var sen = updateRow(row);
+
+            if (sen === null) {
+                incomplete = true;
+            } else {
+                total += sen;
+            }
+        });
+
+        // No grand total while any quantity is invalid (it would be misleading)
+        totalOutput.textContent = incomplete ? '—' : rm(total);
+        updateChoices();
+
+        var count = rows().length;
+
+        rows().forEach(function (row) {
+            // An order always keeps at least one item row
+            row.querySelector('[data-po-remove]').disabled = count === 1;
+        });
+
+        if (addButton) {
+            addButton.disabled = count >= maxItems;
+        }
     }
 
-    if (status) {
-        status.addEventListener('change', updateReceiveHint);
+    function addRow() {
+        if (rows().length >= maxItems) {
+            return;
+        }
+
+        var html = template.innerHTML.replace(/__KEY__/g, String(nextKey++));
+        body.insertAdjacentHTML('beforeend', html);
+
+        var row = rows()[rows().length - 1];
+        update();
+        row.querySelector('[data-po-item]').focus();
     }
 
-    updateTotal();
-    updateUnitHint();
-    updateReceiveHint();
+    body.addEventListener('change', function (event) {
+        if (event.target.matches('[data-po-item]')) {
+            update();
+        }
+    });
+
+    body.addEventListener('input', function (event) {
+        if (event.target.matches('[data-po-quantity]')) {
+            update();
+        }
+    });
+
+    body.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-po-remove]');
+
+        if (!button || button.disabled) {
+            return;
+        }
+
+        var row = button.closest('[data-po-row]');
+        var next = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        update();
+
+        if (next && next.querySelector('[data-po-item]')) {
+            next.querySelector('[data-po-item]').focus();
+        }
+    });
+
+    if (addButton) {
+        addButton.addEventListener('click', addRow);
+    }
+
+    update();
 })();

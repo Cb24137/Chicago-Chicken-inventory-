@@ -7,7 +7,7 @@ use App\Models\InventoryItem;
 use App\Models\Purchase;
 use App\Models\WasteExpiryRecord;
 use App\Services\AlertService;
-use App\Services\ExecutiveDashboard;
+use App\Services\Analytics\ExecutiveDashboard;
 use App\Support\ReportingPeriod;
 use Illuminate\Http\Request;
 
@@ -16,6 +16,10 @@ class DashboardController extends Controller
     public function index(Request $request, AlertService $alerts, ExecutiveDashboard $executive)
     {
         $user = $request->user();
+
+        if ($user->isSupplier()) {
+            return redirect()->route('supplier.dashboard');
+        }
 
         if (! $user->isAdmin() && ! $user->isStaff()) {
             abort(403, 'Unauthorized role.');
@@ -26,11 +30,11 @@ class DashboardController extends Controller
 
         // Administrators: executive overview for a reporting period
         if ($user->isAdmin()) {
-            return view('admin-dashboard', ['user' => $user] + $executive->build($user, ReportingPeriod::fromRequest($request)));
+            return view('dashboard.admin', ['user' => $user] + $executive->build($user, ReportingPeriod::fromRequest($request)));
         }
 
         // Staff: today's operational work
-        return view('staff-dashboard', ['user' => $user] + $this->operations() + [
+        return view('dashboard.staff', ['user' => $user] + $this->operations() + [
             'notifications' => $user->notifications()->take(5)->get(),
             'unreadCount' => $user->unreadNotifications()->count(),
         ]);
@@ -64,9 +68,11 @@ class DashboardController extends Controller
             ],
             'openOrderCount' => Purchase::open()->count(),
             'openOrderValue' => (float) Purchase::open()->sum('total_cost'),
+            // Only older orders can be unpriced (new orders take their prices from inventory)
+            'openOrderUnpriced' => Purchase::open()->unpriced()->count(),
             'lowStockItems' => InventoryItem::lowStock()->orderBy('quantity')->orderBy('item_name')->take(6)->get(),
-            'ordersToReceive' => Purchase::with('supplier')->open()->orderBy('purchase_date')->orderBy('id')->take(6)->get(),
-            'expiryWatch' => Purchase::expiryWatch()->orderBy('expiry_date')->take(6)->get(),
+            'ordersToReceive' => Purchase::with(['supplier', 'items'])->open()->orderBy('purchase_date')->orderBy('id')->take(6)->get(),
+            'expiryWatch' => Purchase::with('items')->expiryWatch()->orderBy('expiry_date')->take(6)->get(),
             'expiryWatchCount' => Purchase::expiryWatch()->count(),
             'expiryDays' => (int) config('inventory.expiry_alert_days'),
             'recentWaste' => WasteExpiryRecord::orderByDesc('record_date')->orderByDesc('id')->take(5)->get(),

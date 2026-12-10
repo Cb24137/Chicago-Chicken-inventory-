@@ -130,10 +130,10 @@
                                             </a>
                                         @endif
 
-                                        <a href="{{ route('inventory.show', $item->id) }}"
-                                        class="ccc-btn ccc-btn-secondary ccc-btn-sm"
-                                        title="View details for {{ $item->item_name }}">
-                                            View
+                                       <a href="{{ route('inventory.show', $item->id) }}"
+                                            class="ccc-btn ccc-btn-secondary ccc-btn-sm"
+                                            title="View details of {{ $item->item_name }}">
+                                                <x-icon name="eye" /> View
                                         </a>
 
                                         <a href="{{ route('inventory.edit', $item->id) }}" class="ccc-btn ccc-btn-soft ccc-btn-sm">

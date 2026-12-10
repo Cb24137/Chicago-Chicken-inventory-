@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\InventoryItem;
 use App\Models\Purchase;
+use App\Models\PurchaseItem;
 use App\Models\Supplier;
 use Illuminate\Database\Seeder;
 
@@ -14,8 +15,9 @@ use Illuminate\Database\Seeder;
 // Seeding never changes inventory quantities. Received orders are past
 // deliveries that are already part of today's stock levels, so they are
 // marked as stocked - editing one can never add the same stock again.
-// The pending and ordered orders can be received live during a demo with
-// the normal "Receive" button, which adds their stock exactly once.
+// The ordered (supplier-approved) orders can be received live during a demo
+// with the normal "Receive" button, which adds their stock exactly once.
+// Pending orders must first be approved by the supplier in the portal.
 class PurchaseDemoSeeder extends Seeder
 {
     // [days ago, supplier key, product, inventory item to link (or null), quantity, unit, unit price (RM), status, notes]
@@ -107,19 +109,35 @@ class PurchaseDemoSeeder extends Seeder
                 $item = null;
             }
 
+            $subtotal = PurchaseItem::calculateSubtotal($quantity, $price);
+
+            // The order; its product is saved as an order line below
             $order = [
                 'supplier_id' => $supplierIds[$supplier],
+                'total_cost' => $subtotal,
+                'purchase_date' => $orderedAt->toDateString(),
+                'status' => $status,
+                // Pending orders wait for the supplier. An order can only be
+                // placed once the supplier approves it, so ordered orders are
+                // approved. Older orders have no approval record.
+                'approval_status' => match ($status) {
+                    'pending' => 'pending',
+                    'ordered' => 'approved',
+                    default => null,
+                },
+                'approval_responded_at' => $status === 'ordered' ? $orderedAt->copy()->addHours(2) : null,
+                'notes' => $notes,
+                'created_at' => $orderedAt,
+                'updated_at' => $orderedAt,
+            ];
+
+            $line = [
                 'inventory_item_id' => $item?->id,
                 'item_name' => $product,
                 'quantity' => $quantity,
                 'unit' => $unit,
                 'unit_price' => $price,
-                'total_cost' => Purchase::calculateTotal($quantity, $price),
-                'purchase_date' => $orderedAt->toDateString(),
-                'status' => $status,
-                'notes' => $notes,
-                'created_at' => $orderedAt,
-                'updated_at' => $orderedAt,
+                'subtotal' => $subtotal,
             ];
 
             if ($status === 'received') {
@@ -131,12 +149,12 @@ class PurchaseDemoSeeder extends Seeder
 
                 if ($item) {
                     $order['stock_added_at'] = $receivedAt;
-                    $order['stock_added_quantity'] = Purchase::convertToInventoryUnit($quantity, $unit, $item->unit);
+                    $line['stock_added_quantity'] = Purchase::convertToInventoryUnit($quantity, $unit, $item->unit);
                 }
             }
 
             // The Purchase model generates the PO number (e.g. PO-2026-00012)
-            Purchase::forceCreate($order);
+            Purchase::forceCreate($order)->items()->create($line);
         }
 
         $statuses = collect(self::ORDERS)->countBy(fn ($order) => $order[7]);

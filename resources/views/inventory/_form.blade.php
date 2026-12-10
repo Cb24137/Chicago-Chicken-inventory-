@@ -5,6 +5,31 @@
         @method($method)
     @endif
 
+        @if ($method === 'PUT')
+        @foreach (\App\Http\Requests\Inventory\InventoryItemRequest::FIELDS as $field)
+            <input type="hidden"
+                   name="original[{{ $field }}]"
+                   value="{{ $inventoryItem->getAttribute($field) }}">
+        @endforeach
+        @endif
+
+    @if ($inventoryItem->exists)
+        {{-- The values this edit form was opened with. On saving, a field
+             left as it is keeps its current value (so stock received while
+             the form was open is never overwritten), and a field that someone
+             else changed in the meantime is not saved over (see
+             InventoryItemController::update). After a failed submission they
+             stay the values from when the form was first opened. --}}
+        @php
+            $opened = session()->hasOldInput()
+                ? (array) old('original', [])
+                : $inventoryItem->only(\App\Http\Requests\Inventory\InventoryItemRequest::FIELDS);
+        @endphp
+        @foreach (\App\Http\Requests\Inventory\InventoryItemRequest::FIELDS as $field)
+            <input type="hidden" name="original[{{ $field }}]" value="{{ $opened[$field] ?? '' }}">
+        @endforeach
+    @endif
+
     <div class="ccc-form-section">
         <h2 class="ccc-form-section-title">Item details</h2>
         <p class="ccc-form-section-text">Name the item and choose how it is measured.</p>

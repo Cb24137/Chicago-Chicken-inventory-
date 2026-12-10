@@ -9,6 +9,16 @@
     </div>
 @endif
 
+@if (session('warning'))
+    <div class="ccc-alert is-warning" role="alert">
+        <x-icon name="alert" />
+        <div class="ccc-alert-content">{{ session('warning') }}</div>
+        <button type="button" class="ccc-alert-close" data-dismiss-alert aria-label="Dismiss message">
+            <x-icon name="close" />
+        </button>
+    </div>
+@endif
+
 @if (session('error'))
     <div class="ccc-alert is-error" role="alert">
         <x-icon name="alert" />

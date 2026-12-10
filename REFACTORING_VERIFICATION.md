@@ -11,6 +11,8 @@ For the resulting structure, see [ARCHITECTURE.md](ARCHITECTURE.md).
 > **Note added after stage H5 (10 December 2026).** Sections 1 to 12 are the record of the reorganisation as it stood at the end of stage F3 (242 tests). They have not been rewritten. Later, separately approved stages fixed defect D3 and the related defects C5, C6 and C8, and changed the test baseline to 295 tests: see the [addendum (§13)](#13-addendum-stages-d3-to-h5). Where the addendum and an earlier section differ, the addendum describes the current code.
 >
 > **Note added after stage C (10 December 2026).** Stage C moved the calculation of the supplier portal's order versions out of a Blade view into the controllers, without changing behaviour. The test baseline is now 296 tests and 4,429 assertions: see the [stage C addendum (§14)](#14-addendum-stage-c). Where §14 and an earlier section differ, §14 describes the current code.
+>
+> **Note added after the unused-file deletion (10 December 2026).** The unused files listed in the audit (§8) were deleted, and the §8 entry for `public/css/storage.css` was found to be wrong: the file was not in use, and it was deleted too. See the [unused-file deletion addendum (§15)](#15-addendum-unused-file-deletion).
 
 Contents:
 
@@ -28,6 +30,7 @@ Contents:
 12. [Evidence](#12-evidence)
 13. [Addendum: stages D3 to H5](#13-addendum-stages-d3-to-h5) (added 10 December 2026)
 14. [Addendum: stage C](#14-addendum-stage-c) (added 10 December 2026)
+15. [Addendum: unused-file deletion](#15-addendum-unused-file-deletion) (added 10 December 2026)
 
 ---
 
@@ -188,7 +191,7 @@ Read-only audit. Each file was searched for in `app`, `routes`, `resources`, `te
 | `resources/views/partials/navbar.blade.php` | Nothing | Old navigation bar, replaced by `partials/app-sidebar` and `partials/app-topbar` | **REMOVE** |
 | `public/css/dashboard.css` | Nothing (no `<link>`, no `@import`) | Styles for the old dashboard | **REMOVE** |
 | `public/css/staff.css` | Nothing | Styles for the old staff pages | **REMOVE** |
-| `public/css/storage.css` | `resources/views/storage/_styles.blade.php` | **In use** by every storage page (earlier suspected unused, but the audit found it is still loaded) | **KEEP** |
+| `public/css/storage.css` | `resources/views/storage/_styles.blade.php` | **In use** by every storage page (earlier suspected unused, but the audit found it is still loaded) | **KEEP** — *Corrected 10 December 2026: this finding was wrong. `_styles.blade.php` loads `ccc-storage.css`, not this file; the search matched the longer file name. The file was unused and was deleted (§15.2).* |
 | `ystem and MySQL database setup` (repository root; the name ends in an invisible character, U+F022, that looks like a quote) | Nothing; not tracked by Git | A saved list of changed file paths from an earlier command, probably created by a typing slip | **REMOVE** (delete with care because of the unusual character) |
 | `/admin/check` route (`admin.check`) | `routes/web.php`; `RouteContractTest` and `PageAccessMatrixTest` list it | Debug route with no link in the interface | **REMOVE**, together with its two test entries (route count becomes 90); a separate, approved change |
 | `database/seeders/StorageLocationSeeder.php` | Nothing calls it | Early sample locations, superseded by `StorageLocationDemoSeeder` (part of `ChicagoChickenDemoSeeder`) | **REMOVE**, after the team confirms nobody runs it by hand |
@@ -196,6 +199,8 @@ Read-only audit. Each file was searched for in `app`, `routes`, `resources`, `te
 | `database/seeders/DatabaseSeeder.php` | Run by `php artisan db:seed` (Laravel's default entry point) | Creates a "Test User" (see L1) | **KEEP** (framework entry point); possibly change it later to call `ChicagoChickenDemoSeeder` |
 | `resources/css/app.css`, `resources/js/app.js`, `resources/js/bootstrap.js`, `vite.config.js`, `package.json` | Only `welcome.blade.php` (through `@vite`) | Laravel's front-end build scaffolding; the application pages use plain files from `public/` | **KEEP** for now (harmless; removing build configuration is a separate decision once `welcome.blade.php` is removed) |
 | `tests/Feature/Authentication/ExampleTest.php` | PHPUnit | A real test (`/` sends guests to the login page) with Laravel's default class name | **KEEP** (class name preserved for traceability; renaming is optional) |
+
+*Status, 10 December 2026:* the three views, `dashboard.css`, `staff.css`, `storage.css` and the stray root file have been deleted, together with two files found later; see §15. The `/admin/check` route, the two storage seeders and the front-end build files are unchanged.
 
 ## 9. SQAD test traceability
 
@@ -560,3 +565,50 @@ Kept in `C:\Users\user\Documents\Chicago-Chicken-City-backups\`:
 | --- | --- |
 | `2026-12-10-stageC-pending-versions-in-controllers` | Archive of the code before the change (restore tested: 278 files), `git status`, hashes, routes and main-database checksums before and after, diffs of the four files, the captured HTML before and after with the capture test, the new test's run against the original code, the class runs, the full-suite log, the JUnit log and the per-test comparison with H5 |
 | `2026-12-10-stageC-documentation` | The three documents before this documentation update (archive, restore tested), `git status`, hashes of every project file before and after, route snapshot (no database access, no test run) |
+
+## 15. Addendum: unused-file deletion
+
+*Added 10 December 2026. Sections 1 to 14 are unchanged, except for the dated correction and status line added to §8.*
+
+### 15.1 Scope
+
+A new read-only audit repeated the §8 search for every view, public asset, class, seeder and configuration file. Views were searched by name and by `<x-…>` tag; every match that could be a route name, or part of a longer file name, was checked by reading the file. No view name is built from a variable. The approved deletion stage then removed the files below. No application code, test, route or database record was changed.
+
+### 15.2 Correction to §8: `public/css/storage.css`
+
+§8 marked this file **KEEP** because `resources/views/storage/_styles.blade.php` was thought to load it. That was wrong. The partial loads `css/ccc-storage.css`, and the earlier search matched `storage.css` inside that longer name. Every checkpoint archive, back to the one taken before the reorganisation (`2026-12-10-before-mvc-refactor`), shows the same partial loading only `ccc-storage.css`. The only file that ever linked `storage.css` is an old copy of a storage view kept in an ignored local backup folder (`storage/app/storage-quantity-backup-20261012-151116/`), which no page uses. The file was therefore unused before the reorganisation began, and it was deleted.
+
+### 15.3 Files deleted
+
+| File | Size | Purpose | Evidence that nothing uses it |
+| --- | ---: | --- | --- |
+| `resources/views/dashboard.blade.php` | 8,795 bytes | Old standalone dashboard (Bootstrap from a CDN) | No `view()`, `@include`, `@extends` or route renders it; `'dashboard'` is only a route name. Replaced by `dashboard/admin` and `dashboard/staff` |
+| `resources/views/welcome.blade.php` | 82,540 bytes | Laravel's default welcome page | Nothing renders it; `/` redirects to the login page or home page |
+| `resources/views/partials/navbar.blade.php` | 2,550 bytes | Old navigation bar | Not included anywhere (the old dashboard drew its own navbar). Replaced by `partials/app-sidebar` and `partials/app-topbar` |
+| `public/css/dashboard.css` | 4,245 bytes | Styles for the old dashboard | No `<link>`, `@import` or `asset()` |
+| `public/css/staff.css` | 2,981 bytes | Styles for the old staff pages | Same as above |
+| `public/css/storage.css` | 3,406 bytes | First storage stylesheet | See §15.2 |
+| `public/images/chicago-image.png` | 8,158 bytes | Unused picture (new finding) | Its name appears nowhere: not in views, CSS `url()`, scripts or tests, and no image path is built dynamically. Only `chicago-logo-transparent.png` is used |
+| `tests/Unit/.gitkeep` | 0 bytes | Kept the empty `tests/Unit` folder in Git (new finding) | The folder now holds `Storage/CapacityUsageTest.php` |
+| `ystem and MySQL database setup` + U+F022 (repository root) | 5,482 bytes | A saved list of file paths from 15 October 2026, probably from a typing slip | Never tracked by Git and not used by anything. It was deleted by its exact name, not by a wildcard |
+
+The front-end build files (`vite.config.js`, `package.json`, `package-lock.json`, `resources/css/app.css`, `resources/js/app.js`, `resources/js/bootstrap.js`) were **kept**. Since `welcome.blade.php` was the only page using `@vite`, no page loads them now; removing them is a separate decision.
+
+**Not changed in this stage** (each needs its own approval): `StorageLocationSeeder` and `StorageLocationQuantityDemoSeeder` (unused by code, but they can be run by hand), the `/admin/check` route (D7), the build files above, and the other known defects.
+
+### 15.4 Verification
+
+| Check | Result |
+| --- | --- |
+| References left in code | None: no file in `app`, `routes`, `resources`, `config`, `bootstrap`, `database`, `tests` or `public` names a deleted file |
+| Compiled views | `php artisan view:clear` run (137 compiled views removed); pages were recompiled from the remaining views by the test run |
+| Full test suite (dedicated test database) | **300 tests, 4,475 assertions**, all passing. Every test has the same name, assertion count and result as before the deletion. (300 = the 296 of §14 plus the 4 class-name compatibility tests in `tests/Feature/System/ModelClassNameCompatibilityTest.php`, added in a later, separately approved stage) |
+| Routes | 91, identical to the snapshot taken before the deletion |
+| Main database | `CHECKSUM TABLE` (read-only) of all 20 tables identical before and after |
+| `git diff --check` | No whitespace errors |
+
+### 15.5 Checkpoint
+
+| Checkpoint | Contents |
+| --- | --- |
+| `2026-12-10-unused-file-deletion` | Archive of the project before the deletion, including the stray root file (restore tested: 289 files), a separate copy of the stray file, the size and hash of every deleted file, `git status` and hashes of every project file before and after, routes and main-database checksums before and after, the full-suite log, the JUnit log and the per-test comparison |

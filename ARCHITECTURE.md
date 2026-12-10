@@ -121,7 +121,8 @@ database/
 ├── seeders/                                   ChicagoChickenDemoSeeder and the per-module demo seeders
 └── factories/                                 UserFactory
 public/
-├── css/                                       ccc-app.css (shared), ccc-storage.css and storage.css (Module 3)
+├── css/                                       ccc-app.css (shared), ccc-storage.css (Module 3)
+├── images/                                    chicago-logo-transparent.png (the logo)
 └── js/                                        ccc-app.js, auth-history.js (shared), purchase-form.js,
                                                storage-forms.js, supplier-orders.js
 resources/views/
@@ -147,7 +148,7 @@ routes/
 tests/                                         see §13
 ```
 
-`resources/views/dashboard.blade.php`, `resources/views/welcome.blade.php` and `resources/views/partials/navbar.blade.php` are not used by any route or view; see the unused-file audit in [REFACTORING_VERIFICATION.md](REFACTORING_VERIFICATION.md#8-unused-file-audit).
+The unused files found by the unused-file audit were deleted on 10 December 2026: the old `dashboard`, `welcome` and `partials/navbar` views, the stylesheets `dashboard.css`, `staff.css` and `storage.css`, and the image `chicago-image.png`; see [REFACTORING_VERIFICATION.md §15](REFACTORING_VERIFICATION.md#15-addendum-unused-file-deletion). Laravel's front-end build files (`vite.config.js`, `package.json`, `resources/css/app.css`, `resources/js/`) are kept, although no page loads them since `welcome.blade.php` was removed; the pages use the plain files in `public/`.
 
 ## 5. MVC responsibilities by module
 

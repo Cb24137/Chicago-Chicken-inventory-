@@ -81,6 +81,7 @@ class ExistingModulesTest extends TestCase
             'name' => 'Freezer B',
             'type' => 'Freezer',
             'is_active' => '0',
+            'version' => $location->fresh()->version(),   // sent by the edit form
         ])->assertRedirect(route('storage-locations.index'));
 
         $this->assertFalse($location->fresh()->is_active);
@@ -274,6 +275,7 @@ class ExistingModulesTest extends TestCase
         $this->actingAs($this->staff)->get(route('storage-locations.edit', $chiller))->assertOk()->assertSee('name="quantity"', false);
         $this->actingAs($this->staff)->put(route('storage-locations.update', $chiller), [
             'name' => 'Chiller', 'type' => 'Refrigerator', 'is_active' => '0', 'quantity' => 10,
+            'version' => $chiller->fresh()->version(),   // sent by the edit form
         ])->assertRedirect(route('storage-locations.index'));
         $this->assertSame(['total' => 3, 'active' => 1, 'inactive' => 2, 'assignments' => 0, 'alerts' => 0], $summary());
         $this->actingAs($this->staff)->get(route('storage-locations.index'))->assertSee('3 locations still have a legacy item count');
@@ -282,6 +284,7 @@ class ExistingModulesTest extends TestCase
         foreach ([-5, 2.5, 'lots'] as $invalid) {
             $this->actingAs($this->staff)->put(route('storage-locations.update', $chiller), [
                 'name' => 'Chiller', 'type' => 'Refrigerator', 'is_active' => '1', 'quantity' => $invalid,
+                'version' => $chiller->fresh()->version(),
             ])->assertSessionHasErrors('quantity');
         }
         $this->assertSame(10, $chiller->fresh()->quantity);

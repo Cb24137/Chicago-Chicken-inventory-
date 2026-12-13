@@ -26,6 +26,12 @@ class StorageLocation extends Model
         'max_temperature',
     ];
 
+    // Fields the edit form saves (their values make up version())
+    public const EDITABLE = [
+        'name', 'type', 'description', 'is_active', 'quantity',
+        'capacity', 'capacity_unit', 'min_temperature', 'max_temperature',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -110,5 +116,16 @@ class StorageLocation extends Model
         return $this->hasCapacity()
             ? StorageAssignment::formatQuantity($this->capacity, $this->capacity_unit)
             : 'Not set';
+    }
+
+    // Fingerprint of everything the edit form can change. The edit form sends
+    // the version it was opened with; a save is refused if the location was
+    // changed in the meantime (StorageLocationController::update), so an old
+    // form cannot silently undo someone else's change.
+    public function version(): string
+    {
+        return hash('sha256', json_encode(
+            collect(self::EDITABLE)->mapWithKeys(fn (string $field) => [$field => $this->getAttribute($field)])->all()
+        ));
     }
 }

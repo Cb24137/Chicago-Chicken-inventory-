@@ -11,10 +11,14 @@ use App\Models\User;
 use App\Models\WasteExpiryRecord;
 use App\Observers\ActivityObserver;
 use App\Observers\AlertObserver;
+use App\Services\Health\SystemHealth;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -50,6 +54,21 @@ class AppServiceProvider extends ServiceProvider
         foreach ([InventoryItem::class, Purchase::class, WasteExpiryRecord::class, User::class] as $model) {
             $model::observe(AlertObserver::class);
         }
+
+        // /up health page (ping/echo): "up" only when MySQL answers, and, if
+        // the scheduler is expected to run, the heartbeat is recent. The
+        // messages are fixed text: no connection details are ever shown.
+        Event::listen(DiagnosingHealth::class, function () {
+            $health = $this->app->make(SystemHealth::class);
+
+            if (! $health->database()['ok']) {
+                throw new RuntimeException('Database unavailable');
+            }
+
+            if (config('health.heartbeat.required') && $health->heartbeat()['status'] !== 'ok') {
+                throw new RuntimeException('Heartbeat missing or delayed');
+            }
+        });
 
         // Module 3 storage management: administrators and staff, never suppliers
         Gate::define('manage-storage', fn (User $user) => in_array($user->role, User::INTERNAL_ROLES, true));

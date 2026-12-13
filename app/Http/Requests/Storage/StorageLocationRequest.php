@@ -4,12 +4,23 @@ namespace App\Http\Requests\Storage;
 
 use App\Models\InventoryItem;
 use App\Models\StorageLocation;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 // Add and edit a storage location (shared by store and update)
 class StorageLocationRequest extends FormRequest
 {
+    public const RELOAD = 'The form has been reloaded with the current values: please check them and make your changes again.';
+
+    // The edit form did not send the version it was opened with
+    public const OUTDATED_FORM = 'Your changes were not saved because this edit form was out of date or incomplete. ' . self::RELOAD;
+
+    // Someone else saved the location after this form was opened
+    public const CHANGED_MEANWHILE = 'Your changes were not saved because this storage location was changed by someone else after you opened the form. ' . self::RELOAD;
+
     public function authorize(): bool
     {
         return (bool) $this->user()?->can('manage-storage');
@@ -42,7 +53,25 @@ class StorageLocationRequest extends FormRequest
                 $noLimitsForType,
                 Rule::when(is_numeric($this->input('min_temperature')), ['gte:min_temperature']),
             ],
+
+            // Edits only: the version of the location the form was opened with
+            'version' => $location ? ['required', 'string', 'size:64'] : ['exclude'],
         ];
+    }
+
+    // An edit form without a valid version is out of date: open the current
+    // values again instead of showing field errors next to old values
+    protected function failedValidation(Validator $validator)
+    {
+        $location = $this->route('storageLocation');
+
+        if ($location && $validator->errors()->has('version') && ! $this->expectsJson()) {
+            throw new HttpResponseException(
+                redirect()->route('storage-locations.edit', $location)->with('error', self::OUTDATED_FORM)
+            );
+        }
+
+        parent::failedValidation($validator);
     }
 
     public function messages(): array
@@ -80,7 +109,7 @@ class StorageLocationRequest extends FormRequest
     // Validated data, with temperature limits cleared for types that do not use them
     public function locationData(): array
     {
-        $data = $this->validated();
+        $data = Arr::except($this->validated(), 'version');
 
         if (! in_array($data['type'], StorageLocation::temperatureTypes(), true)) {
             $data['min_temperature'] = null;

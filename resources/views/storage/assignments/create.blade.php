@@ -5,8 +5,8 @@
 @section('content')
     @php
         $qty = fn ($value, $unit) => \App\Models\StorageAssignment::formatQuantity($value, $unit);
-        $selectedItemId = (int) old('inventory_item_id', $selectedItem?->id);
-        $selectedLocationId = (int) old('storage_location_id', $selectedLocationId);
+        $selectedItemId = (int) \App\Support\OldInput::get('inventory_item_id', $selectedItem?->id);
+        $selectedLocationId = (int) \App\Support\OldInput::get('storage_location_id', $selectedLocationId);
         $currentItem = $items->firstWhere('id', $selectedItemId);
 
         // Data for the live hints in storage-forms.js
@@ -41,7 +41,7 @@
 
     <form method="POST" action="{{ route('storage.assignments.store') }}" class="ccc-card ccc-form-card" data-assign-form>
         @csrf
-        <input type="hidden" name="request_token" value="{{ old('request_token', $token) }}">
+        <input type="hidden" name="request_token" value="{{ \App\Support\OldInput::get('request_token', $token) }}">
         <script type="application/json" data-form-data>@json($formData)</script>
 
         <div class="ccc-form-section">
@@ -87,7 +87,7 @@
                     <label for="quantity" class="ccc-label">Quantity <span class="ccc-required">*</span></label>
                     <div class="ccc-input-group is-suffix">
                         <input type="number" id="quantity" name="quantity" min="0.01" step="0.01" required
-                               value="{{ old('quantity', $prefillQuantity !== null && $currentItem ? min($prefillQuantity, $currentItem->unassignedQuantity()) ?: null : null) }}"
+                               value="{{ \App\Support\OldInput::get('quantity', $prefillQuantity !== null && $currentItem ? min($prefillQuantity, $currentItem->unassignedQuantity()) ?: null : null) }}"
                                placeholder="e.g. 20"
                                class="ccc-input @error('quantity') is-invalid @enderror">
                         <span class="ccc-input-addon" data-unit-label>{{ $currentItem?->unit ?? 'unit' }}</span>
@@ -96,9 +96,9 @@
                     <p class="ccc-help">Unit of measurement is taken from the inventory item.</p>
                 </div>
 
-                <div class="ccc-field is-full" data-existing-wrap @unless (old('add_to_existing') || $errors->has('storage_location_id')) hidden @endunless>
+                <div class="ccc-field is-full" data-existing-wrap @unless (\App\Support\OldInput::get('add_to_existing') || $errors->has('storage_location_id')) hidden @endunless>
                     <label class="ccc-check">
-                        <input type="checkbox" name="add_to_existing" value="1" @checked(old('add_to_existing'))>
+                        <input type="checkbox" name="add_to_existing" value="1" @checked(\App\Support\OldInput::get('add_to_existing'))>
                         <span>
                             <strong>Add to the existing quantity</strong>
                             <span class="ccc-cell-sub" data-existing-text>This item is already stored in the chosen location. Tick to combine the quantities into one assignment.</span>
@@ -119,7 +119,7 @@
                     <label for="notes" class="ccc-label">Notes <span class="ccc-optional">(optional)</span></label>
                     <textarea id="notes" name="notes" rows="2" maxlength="500"
                               placeholder="e.g. Top shelf, delivered with PO-0012"
-                              class="ccc-input @error('notes') is-invalid @enderror">{{ old('notes') }}</textarea>
+                              class="ccc-input @error('notes') is-invalid @enderror">{{ \App\Support\OldInput::get('notes') }}</textarea>
                     <x-field-error name="notes" />
                 </div>
             </div>

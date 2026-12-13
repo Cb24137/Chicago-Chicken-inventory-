@@ -10,6 +10,7 @@ use App\Models\StorageTemperatureReading;
 use App\Services\AlertService;
 use App\Services\Storage\StorageMonitor;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 // Module 3: capacity usage, manual temperature records and storage alerts.
 // Temperatures are typed in by staff; no sensors are connected.
@@ -39,6 +40,7 @@ class StorageMonitoringController extends Controller
         return view('storage.monitoring.index', [
             'alerts' => $this->monitor->alerts($locations, $totals),
             'overAssigned' => $this->monitor->overAssignedItems(),
+            'invalidAssignments' => $this->monitor->invalidAssignments(),
             'capacityRows' => $locations->filter->hasCapacity()->map(fn (StorageLocation $location) => [
                 'location' => $location,
                 'usage' => $this->monitor->capacity($location, $totals->get($location->id)['units'] ?? []),
@@ -75,25 +77,31 @@ class StorageMonitoringController extends Controller
 
         $temperature = (float) $request->input('temperature');
 
-        // The current limits are copied onto the reading as a record of what applied
-        $reading = $storageLocation->temperatureReadings()->create([
-            'temperature' => $temperature,
-            'recorded_at' => $request->date('recorded_at', 'Y-m-d\TH:i'),
-            'min_limit' => $storageLocation->min_temperature,
-            'max_limit' => $storageLocation->max_temperature,
-            'status' => $storageLocation->temperatureStatus($temperature),
-            'notes' => $request->input('notes'),
-            'user_id' => $request->user()->id,
-        ]);
+        // The reading, its warning notifications and its history entry are
+        // saved together: a failure part-way leaves none of them behind
+        $reading = DB::transaction(function () use ($request, $storageLocation, $temperature, $alerts) {
+            // The current limits are copied onto the reading as a record of what applied
+            $reading = $storageLocation->temperatureReadings()->create([
+                'temperature' => $temperature,
+                'recorded_at' => $request->date('recorded_at', 'Y-m-d\TH:i'),
+                'min_limit' => $storageLocation->min_temperature,
+                'max_limit' => $storageLocation->max_temperature,
+                'status' => $storageLocation->temperatureStatus($temperature),
+                'notes' => $request->input('notes'),
+                'user_id' => $request->user()->id,
+            ]);
 
-        $summary = "Recorded {$reading->temperatureLabel()} at {$storageLocation->name}";
+            $summary = "Recorded {$reading->temperatureLabel()} at {$storageLocation->name}";
 
-        if ($reading->isWarning()) {
-            $summary .= " – {$reading->statusLabel()} ({$storageLocation->temperatureLimitsLabel()})";
-            $alerts->temperatureOutOfRange($reading);
-        }
+            if ($reading->isWarning()) {
+                $summary .= " – {$reading->statusLabel()} ({$storageLocation->temperatureLimitsLabel()})";
+                $alerts->temperatureOutOfRange($reading);
+            }
 
-        ActivityLog::record('storage', 'temperature', $reading, $summary . ' (manual reading)');
+            ActivityLog::record('storage', 'temperature', $reading, $summary . ' (manual reading)');
+
+            return $reading;
+        });
 
         $redirect = $request->input('return') === 'location'
             ? redirect()->route('storage-locations.show', $storageLocation)

@@ -9,6 +9,7 @@ use App\Models\StorageAssignment;
 use App\Models\StorageLocation;
 use App\Models\StorageMovement;
 use App\Services\Storage\StorageAllocation;
+use App\Support\SearchTerm;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -22,13 +23,13 @@ class StorageTransferController extends Controller
     // Transfer history, newest first
     public function index(Request $request)
     {
-        $search = trim((string) $request->input('search'));
+        $search = SearchTerm::from($request->query('search'));
         $locationId = $request->integer('location') ?: null;
 
         $transfers = StorageMovement::query()
             ->where('type', 'transferred')
             ->with('user:id,name')
-            ->when($search !== '', fn ($query) => $query->where('item_name', 'like', "%{$search}%"))
+            ->when($search !== '', fn ($query) => $query->where('item_name', 'like', SearchTerm::contains($search)))
             ->when($locationId, fn ($query) => $query->forLocation($locationId))
             ->latest('id')
             ->paginate(config('storage.history_per_page', 15))

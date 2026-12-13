@@ -11,6 +11,7 @@ use App\Models\StorageLocation;
 use App\Models\StorageMovement;
 use App\Services\Storage\StorageAllocation;
 use App\Services\Storage\StorageMonitor;
+use App\Support\SearchTerm;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -26,8 +27,8 @@ class StorageAssignmentController extends Controller
     // Assigned items (searchable) and items with stock not yet in storage
     public function index(Request $request)
     {
-        $search = trim((string) $request->input('search'));
-        $category = in_array($request->input('category'), InventoryItem::CATEGORIES, true) ? $request->input('category') : null;
+        $search = SearchTerm::from($request->query('search'));
+        $category = in_array($request->query('category'), InventoryItem::CATEGORIES, true) ? $request->query('category') : null;
         $locationId = $request->integer('location') ?: null;
 
         $assignments = StorageAssignment::query()
@@ -35,7 +36,7 @@ class StorageAssignmentController extends Controller
             ->join('inventory_items', 'inventory_items.id', '=', 'storage_assignments.inventory_item_id')
             ->join('storage_locations', 'storage_locations.id', '=', 'storage_assignments.storage_location_id')
             ->with(['inventoryItem', 'storageLocation'])
-            ->when($search !== '', fn ($query) => $query->where('inventory_items.item_name', 'like', "%{$search}%"))
+            ->when($search !== '', fn ($query) => $query->where('inventory_items.item_name', 'like', SearchTerm::contains($search)))
             ->when($category, fn ($query) => $query->where('inventory_items.category', $category))
             ->when($locationId, fn ($query) => $query->where('storage_assignments.storage_location_id', $locationId))
             ->orderBy('inventory_items.item_name')
@@ -46,7 +47,7 @@ class StorageAssignmentController extends Controller
         $unassigned = InventoryItem::query()
             ->withAssignedQuantity()
             ->withUnassignedStock()
-            ->when($search !== '', fn ($query) => $query->where('item_name', 'like', "%{$search}%"))
+            ->when($search !== '', fn ($query) => $query->where('item_name', 'like', SearchTerm::contains($search)))
             ->when($category, fn ($query) => $query->where('category', $category))
             ->orderBy('item_name')
             ->paginate(config('storage.per_page', 10), ['*'], 'unassigned_page')

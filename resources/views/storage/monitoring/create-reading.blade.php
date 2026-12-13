@@ -55,7 +55,7 @@
                     <label for="temperature" class="ccc-label">Temperature <span class="ccc-required">*</span></label>
                     <div class="ccc-input-group is-suffix">
                         <input type="number" id="temperature" name="temperature" step="0.1" min="{{ $range['min'] }}" max="{{ $range['max'] }}" required
-                               value="{{ old('temperature') }}"
+                               value="{{ \App\Support\OldInput::get('temperature') }}"
                                placeholder="e.g. -18"
                                class="ccc-input @error('temperature') is-invalid @enderror">
                         <span class="ccc-input-addon">°C</span>
@@ -67,7 +67,7 @@
                     <label for="recorded_at" class="ccc-label">Reading date and time <span class="ccc-required">*</span></label>
                     <input type="datetime-local" id="recorded_at" name="recorded_at" required
                            max="{{ now()->format('Y-m-d\TH:i') }}"
-                           value="{{ old('recorded_at', now()->format('Y-m-d\TH:i')) }}"
+                           value="{{ \App\Support\OldInput::get('recorded_at', now()->format('Y-m-d\TH:i')) }}"
                            class="ccc-input @error('recorded_at') is-invalid @enderror">
                     <x-field-error name="recorded_at" />
                 </div>
@@ -76,7 +76,7 @@
                     <label for="notes" class="ccc-label">Notes <span class="ccc-optional">(optional)</span></label>
                     <textarea id="notes" name="notes" rows="2" maxlength="500"
                               placeholder="e.g. Door left open during delivery"
-                              class="ccc-input @error('notes') is-invalid @enderror">{{ old('notes') }}</textarea>
+                              class="ccc-input @error('notes') is-invalid @enderror">{{ \App\Support\OldInput::get('notes') }}</textarea>
                     <x-field-error name="notes" />
                 </div>
             </div>

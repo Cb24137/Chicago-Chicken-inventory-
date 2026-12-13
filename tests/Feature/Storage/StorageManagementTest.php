@@ -119,6 +119,7 @@ class StorageManagementTest extends TestCase
         $this->actingAs($this->staff)->put(route('storage-locations.update', $location), [
             'name' => 'Freezer A', 'type' => 'Freezer', 'is_active' => '0', 'capacity' => '120', 'capacity_unit' => 'kg',
             'min_temperature' => '', 'max_temperature' => '',   // cleared on the form
+            'version' => $location->fresh()->version(),          // sent by the edit form
         ])->assertRedirect(route('storage-locations.index'));
 
         $location->refresh();
@@ -600,7 +601,7 @@ class StorageManagementTest extends TestCase
         $this->transfer($chicken, $a, $b, '5');
         $this->correct(StorageAssignment::where('storage_location_id', $a->id)->first(), '14');
         $this->actingAs($this->staff)->post(route('storage.temperatures.store', $a), ['temperature' => '-19', 'recorded_at' => now()->format('Y-m-d\TH:i')]);
-        $this->actingAs($this->admin)->put(route('storage-locations.update', $b), ['name' => 'Freezer B', 'type' => 'Freezer', 'is_active' => '0']);
+        $this->actingAs($this->admin)->put(route('storage-locations.update', $b), ['name' => 'Freezer B', 'type' => 'Freezer', 'is_active' => '0', 'version' => $b->fresh()->version()]);
 
         $this->actingAs($this->staff)->get(route('storage.activity.index'))
             ->assertOk()

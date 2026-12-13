@@ -52,6 +52,12 @@ return [
 
     // Nightly database backup (R3): "php artisan waste:backup"
     'backup' => [
+        // Whether the scheduler runs waste:backup every night at 02:30. On by
+        // default (XAMPP). Set WASTE_BACKUP_ENABLED=false where the database
+        // host already backs up MySQL (Railway-managed backups), because a
+        // container's own disk is temporary. Running the command by hand
+        // still works either way.
+        'enabled' => (bool) env('WASTE_BACKUP_ENABLED', true),
         'mysqldump' => env('WASTE_MYSQLDUMP_PATH', 'C:\\xampp\\mysql\\bin\\mysqldump.exe'),
         'keep' => (int) env('WASTE_BACKUPS_TO_KEEP', 7),
     ],

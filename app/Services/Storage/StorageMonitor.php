@@ -158,4 +158,39 @@ class StorageMonitor
             ->orderBy('item_name')
             ->get();
     }
+
+    // Safety check: assignments that break the storage rules (a quantity of
+    // zero or less, or part of a piece for items counted in pieces).
+    // StorageAllocation refuses these, so like over-assigned items they can
+    // only come from outside the application, e.g. a direct database edit.
+    public function invalidAssignments(): Collection
+    {
+        return StorageAssignment::query()
+            ->select('storage_assignments.*')
+            ->join('inventory_items', 'inventory_items.id', '=', 'storage_assignments.inventory_item_id')
+            ->where(fn ($query) => $query
+                ->where('storage_assignments.quantity', '<=', 0)
+                ->orWhere(fn ($query) => $query
+                    ->where('inventory_items.unit', 'pcs')
+                    ->whereRaw('storage_assignments.quantity <> FLOOR(storage_assignments.quantity)')))
+            ->with(['inventoryItem:id,item_name,unit', 'storageLocation:id,name'])
+            ->orderBy('storage_assignments.id')
+            ->get();
+    }
+
+    /**
+     * State check of storage against Module 1, whose stock is authoritative.
+     * Used by the monitoring page, `php artisan storage:check-consistency`
+     * and after a restore. Each problem is fixed with Correct Assignment,
+     * which records the correction in the movement history.
+     *
+     * @return array{over_assigned: Collection, invalid_assignments: Collection}
+     */
+    public function consistency(): array
+    {
+        return [
+            'over_assigned' => $this->overAssignedItems(),
+            'invalid_assignments' => $this->invalidAssignments(),
+        ];
+    }
 }

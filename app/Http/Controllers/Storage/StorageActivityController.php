@@ -30,7 +30,8 @@ class StorageActivityController extends Controller
 
     public function index(Request $request)
     {
-        $action = array_key_exists((string) $request->input('action'), self::ACTIONS) ? $request->input('action') : null;
+        $action = $request->query('action');
+        $action = is_string($action) && array_key_exists($action, self::ACTIONS) ? $action : null;
 
         $activities = ActivityLog::query()
             ->where('module', 'storage')

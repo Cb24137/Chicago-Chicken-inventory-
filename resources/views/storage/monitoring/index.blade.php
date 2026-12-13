@@ -20,7 +20,7 @@
             <span class="ccc-badge {{ $alerts->isEmpty() ? 'is-success' : 'is-danger' }}">{{ $alerts->count() }} {{ \Illuminate\Support\Str::plural('alert', $alerts->count()) }}</span>
         </div>
 
-        @if ($alerts->isEmpty() && $overAssigned->isEmpty())
+        @if ($alerts->isEmpty() && $overAssigned->isEmpty() && $invalidAssignments->isEmpty())
             <x-empty-state icon="check-circle" title="No storage issues" compact>
                 Every location is within its capacity and temperature limits.
             </x-empty-state>
@@ -52,6 +52,20 @@
                         <div class="ccc-row-side">
                             <span class="ccc-badge is-danger">Over-assigned</span>
                             <a href="{{ route('inventory.show', $item->id) }}" class="ccc-btn ccc-btn-secondary ccc-btn-sm"><x-icon name="eye" /> View</a>
+                        </div>
+                    </li>
+                @endforeach
+                @foreach ($invalidAssignments as $assignment)
+                    <li>
+                        <div class="ccc-row-main">
+                            <span class="ccc-cell-title">
+                                {{ $assignment->inventoryItem->item_name }} in {{ $assignment->storageLocation->name }}: the recorded quantity
+                                {{ \App\Models\StorageAssignment::formatQuantity($assignment->quantity, $assignment->inventoryItem->unit) }} is not valid. Correct it after a physical count.
+                            </span>
+                        </div>
+                        <div class="ccc-row-side">
+                            <span class="ccc-badge is-danger">Invalid quantity</span>
+                            <a href="{{ route('storage.assignments.edit', $assignment) }}" class="ccc-btn ccc-btn-secondary ccc-btn-sm"><x-icon name="edit" /> Correct</a>
                         </div>
                     </li>
                 @endforeach

@@ -1,6 +1,6 @@
 {{-- Shared storage location form (create + edit) --}}
 @php
-    $selectedStatus = (string) old('is_active', $storageLocation->exists ? (int) $storageLocation->is_active : 1);
+    $selectedStatus = (string) \App\Support\OldInput::get('is_active', $storageLocation->exists ? (int) $storageLocation->is_active : 1);
     $temperatureTypes = \App\Models\StorageLocation::temperatureTypes();
     $range = config('storage.temperature_range');
     // "100.00" -> "100", "-18.0" -> "-18"
@@ -14,6 +14,10 @@
     @if ($method !== 'POST')
         @method($method)
     @endif
+    @if ($storageLocation->exists)
+        {{-- The location as this form was opened: a save is refused if someone changed it since --}}
+        <input type="hidden" name="version" value="{{ \App\Support\OldInput::get('version', $storageLocation->version()) }}">
+    @endif
 
     <div class="ccc-form-section">
         <h2 class="ccc-form-section-title">Location details</h2>
@@ -23,7 +27,7 @@
             <div class="ccc-field is-full">
                 <label for="name" class="ccc-label">Storage location name <span class="ccc-required">*</span></label>
                 <input type="text" id="name" name="name" maxlength="255" required
-                       value="{{ old('name', $storageLocation->name) }}"
+                       value="{{ \App\Support\OldInput::get('name', $storageLocation->name) }}"
                        placeholder="Example: Freezer A"
                        class="ccc-input @error('name') is-invalid @enderror">
                 <x-field-error name="name" />
@@ -37,7 +41,7 @@
                     @foreach (\App\Models\StorageLocation::types() as $type)
                         <option value="{{ $type }}"
                                 data-temperature="{{ in_array($type, $temperatureTypes, true) ? '1' : '0' }}"
-                                @selected(old('type', $storageLocation->type) === $type)>{{ $type }}</option>
+                                @selected(\App\Support\OldInput::get('type', $storageLocation->type) === $type)>{{ $type }}</option>
                     @endforeach
                 </select>
                 <x-field-error name="type" />
@@ -58,7 +62,7 @@
                 <label for="description" class="ccc-label">Description</label>
                 <textarea id="description" name="description" rows="3" maxlength="1000"
                           placeholder="Describe this storage location"
-                          class="ccc-input @error('description') is-invalid @enderror">{{ old('description', $storageLocation->description) }}</textarea>
+                          class="ccc-input @error('description') is-invalid @enderror">{{ \App\Support\OldInput::get('description', $storageLocation->description) }}</textarea>
                 <x-field-error name="description" />
             </div>
         </div>
@@ -75,7 +79,7 @@
             <div class="ccc-field">
                 <label for="capacity" class="ccc-label">Capacity</label>
                 <input type="number" id="capacity" name="capacity" min="0.01" max="1000000" step="0.01"
-                       value="{{ old('capacity', $decimal($storageLocation->capacity)) }}"
+                       value="{{ \App\Support\OldInput::get('capacity', $decimal($storageLocation->capacity)) }}"
                        placeholder="e.g. 100"
                        class="ccc-input @error('capacity') is-invalid @enderror">
                 <x-field-error name="capacity" />
@@ -87,7 +91,7 @@
                         class="ccc-input @error('capacity_unit') is-invalid @enderror">
                     <option value="">No capacity</option>
                     @foreach (\App\Models\InventoryItem::UNITS as $unit)
-                        <option value="{{ $unit }}" @selected(old('capacity_unit', $storageLocation->capacity_unit) === $unit)>{{ $unit }}</option>
+                        <option value="{{ $unit }}" @selected(\App\Support\OldInput::get('capacity_unit', $storageLocation->capacity_unit) === $unit)>{{ $unit }}</option>
                     @endforeach
                 </select>
                 <x-field-error name="capacity_unit" />
@@ -108,7 +112,7 @@
                 <label for="min_temperature" class="ccc-label">Minimum (°C)</label>
                 <div class="ccc-input-group is-suffix">
                     <input type="number" id="min_temperature" name="min_temperature" step="0.1" min="{{ $range['min'] }}" max="{{ $range['max'] }}"
-                           value="{{ old('min_temperature', $decimal($storageLocation->min_temperature)) }}"
+                           value="{{ \App\Support\OldInput::get('min_temperature', $decimal($storageLocation->min_temperature)) }}"
                            placeholder="e.g. 0"
                            class="ccc-input @error('min_temperature') is-invalid @enderror">
                     <span class="ccc-input-addon">°C</span>
@@ -120,7 +124,7 @@
                 <label for="max_temperature" class="ccc-label">Maximum (°C)</label>
                 <div class="ccc-input-group is-suffix">
                     <input type="number" id="max_temperature" name="max_temperature" step="0.1" min="{{ $range['min'] }}" max="{{ $range['max'] }}"
-                           value="{{ old('max_temperature', $decimal($storageLocation->max_temperature)) }}"
+                           value="{{ \App\Support\OldInput::get('max_temperature', $decimal($storageLocation->max_temperature)) }}"
                            placeholder="e.g. 5"
                            class="ccc-input @error('max_temperature') is-invalid @enderror">
                     <span class="ccc-input-addon">°C</span>
@@ -142,7 +146,7 @@
                 <div class="ccc-field">
                     <label for="quantity" class="ccc-label">Quantity (items) <span class="ccc-optional">(optional)</span></label>
                     <input type="number" id="quantity" name="quantity" min="0" max="1000000" step="1"
-                           value="{{ old('quantity', $storageLocation->quantity) }}"
+                           value="{{ \App\Support\OldInput::get('quantity', $storageLocation->quantity) }}"
                            placeholder="e.g. 40"
                            class="ccc-input @error('quantity') is-invalid @enderror">
                     <x-field-error name="quantity" />

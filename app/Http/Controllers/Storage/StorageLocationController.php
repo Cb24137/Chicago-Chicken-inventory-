@@ -10,8 +10,11 @@ use App\Models\StorageLocation;
 use App\Models\StorageMovement;
 use App\Services\Storage\StorageMonitor;
 use App\Support\Quiet;
+use App\Support\SearchTerm;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 // Module 3: storage locations (overview, view details and CRUD)
 class StorageLocationController extends Controller
@@ -34,7 +37,7 @@ class StorageLocationController extends Controller
         $filters = $this->filters($request);
 
         $locations = StorageLocation::query()
-            ->when($filters['search'] !== '', fn ($query) => $query->where('name', 'like', "%{$filters['search']}%"))
+            ->when($filters['search'] !== '', fn ($query) => $query->where('name', 'like', SearchTerm::contains($filters['search'])))
             ->when($filters['type'], fn ($query, $type) => $query->where('type', $type))
             ->when($filters['status'], fn ($query, $status) => $query->where('is_active', $status === 'active'))
             ->when($filters['stock'] === 'with', fn ($query) => $query->has('assignments'))
@@ -69,10 +72,14 @@ class StorageLocationController extends Controller
         return view('storage.locations.create');
     }
 
-    // STORE
+    // STORE (the location and its activity entry are saved together)
     public function store(StorageLocationRequest $request)
     {
-        StorageLocation::create($request->locationData());
+        try {
+            DB::transaction(fn () => StorageLocation::create($request->locationData()));
+        } catch (UniqueConstraintViolationException) {
+            return $this->nameTaken();
+        }
 
         return redirect()
             ->route('storage-locations.index')
@@ -107,10 +114,42 @@ class StorageLocationController extends Controller
         return view('storage.locations.edit', compact('storageLocation'));
     }
 
-    // UPDATE
+    // UPDATE: only if nobody changed the location since the form was opened.
+    // The row is locked while it is checked and saved, so two saves cannot
+    // both pass the check; the change and its activity entry commit together.
     public function update(StorageLocationRequest $request, StorageLocation $storageLocation)
     {
-        $storageLocation->update($request->locationData());
+        try {
+            $result = DB::transaction(function () use ($request, $storageLocation) {
+                $current = StorageLocation::whereKey($storageLocation->getKey())->lockForUpdate()->first();
+
+                if (! $current) {
+                    return 'deleted';
+                }
+
+                if (! hash_equals($current->version(), (string) $request->input('version'))) {
+                    return 'changed';
+                }
+
+                $current->update($request->locationData());
+
+                return 'saved';
+            });
+        } catch (UniqueConstraintViolationException) {
+            return $this->nameTaken();
+        }
+
+        if ($result === 'deleted') {
+            return redirect()
+                ->route('storage-locations.index')
+                ->with('error', "{$storageLocation->name} was deleted by someone else, so your changes were not saved.");
+        }
+
+        if ($result === 'changed') {
+            return redirect()
+                ->route('storage-locations.edit', $storageLocation)
+                ->with('error', StorageLocationRequest::CHANGED_MEANWHILE);
+        }
 
         return redirect()
             ->route('storage-locations.index')
@@ -132,9 +171,18 @@ class StorageLocationController extends Controller
             ]);
         }
 
+        // The delete and its activity entry are saved together. The database
+        // also refuses (foreign keys) if stock or readings were added since
+        // the checks above.
+        // Any other database error is not about references: it is shown as
+        // "nothing was saved" by the storage exception handler.
         try {
-            $storageLocation->delete();
-        } catch (QueryException) {
+            DB::transaction(fn () => $storageLocation->delete());
+        } catch (QueryException $e) {
+            if (($e->errorInfo[1] ?? null) !== 1451) {   // 1451: row is referenced by a foreign key
+                throw $e;
+            }
+
             return back()->withErrors([
                 'location' => 'This location is referenced by other records.',
             ]);
@@ -160,21 +208,31 @@ class StorageLocationController extends Controller
 
         $previous = $storageLocation->quantity;
 
-        // One clear history entry instead of the generic "updated: quantity"
-        Quiet::run(fn () => $storageLocation->update(['quantity' => null]));
-        ActivityLog::record('storage', 'legacy_cleared', $storageLocation,
-            "Cleared the legacy item count ({$previous} items) of storage location “{$storageLocation->name}” after real products were assigned");
+        // One clear history entry instead of the generic "updated: quantity",
+        // saved together with the change
+        DB::transaction(function () use ($storageLocation, $previous) {
+            Quiet::run(fn () => $storageLocation->update(['quantity' => null]));
+            ActivityLog::record('storage', 'legacy_cleared', $storageLocation,
+                "Cleared the legacy item count ({$previous} items) of storage location “{$storageLocation->name}” after real products were assigned");
+        });
 
         return back()->with('success', "Legacy count cleared. {$storageLocation->name} now shows only its real assigned products.");
     }
 
-    // Only accept known filter values
+    // A name that another location took at the same moment (the database's
+    // unique index caught it after validation passed)
+    private function nameTaken()
+    {
+        return back()->withInput()->withErrors(['name' => 'Another storage location already uses this name.']);
+    }
+
+    // Only accept known filter values; unknown or malformed values are ignored
     private function filters(Request $request): array
     {
-        $pick = fn (string $key, array $allowed) => in_array($request->input($key), $allowed, true) ? $request->input($key) : null;
+        $pick = fn (string $key, array $allowed) => in_array($request->query($key), $allowed, true) ? $request->query($key) : null;
 
         return [
-            'search' => trim((string) $request->input('search')),
+            'search' => SearchTerm::from($request->query('search')),
             'type' => $pick('type', StorageLocation::types()),
             'status' => $pick('status', ['active', 'inactive']),
             'stock' => $pick('stock', array_keys(self::STOCK_FILTERS)),

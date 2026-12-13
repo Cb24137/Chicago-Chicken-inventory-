@@ -153,7 +153,12 @@ Route::middleware([
             )
                 ->parameters([
                     'storage-locations' => 'storageLocation'
-                ]);
+                ])
+                // A repeated Delete click finds the location already gone;
+                // any other page for a missing location is still "not found"
+                ->missing(fn (\Illuminate\Http\Request $request) => $request->isMethod('DELETE')
+                    ? redirect()->route('storage-locations.index')->with('success', 'This storage location was already deleted. Nothing else was changed.')
+                    : abort(404));
 
             // Retire a legacy item count once real products are assigned
             Route::patch('/storage-locations/{storageLocation}/legacy-count', [StorageLocationController::class, 'clearLegacyCount'])

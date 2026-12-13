@@ -19,7 +19,7 @@
     <form method="POST" action="{{ route('storage.assignments.update', $assignment) }}" class="ccc-card ccc-form-card">
         @csrf
         @method('PUT')
-        <input type="hidden" name="request_token" value="{{ old('request_token', $token) }}">
+        <input type="hidden" name="request_token" value="{{ \App\Support\OldInput::get('request_token', $token) }}">
 
         <dl class="ccc-storage-figures">
             <div>
@@ -52,7 +52,7 @@
                     <label for="quantity" class="ccc-label">Quantity in {{ $location->name }} <span class="ccc-required">*</span></label>
                     <div class="ccc-input-group is-suffix">
                         <input type="number" id="quantity" name="quantity" min="0" max="{{ $maximum }}" step="{{ $item->unit === 'pcs' ? 1 : 0.01 }}" required
-                               value="{{ old('quantity', (float) $assignment->quantity) }}"
+                               value="{{ \App\Support\OldInput::get('quantity', (float) $assignment->quantity) }}"
                                class="ccc-input @error('quantity') is-invalid @enderror">
                         <span class="ccc-input-addon">{{ $item->unit }}</span>
                     </div>
@@ -63,7 +63,7 @@
                     <label for="reason" class="ccc-label">Reason for the change <span class="ccc-required">*</span></label>
                     <textarea id="reason" name="reason" rows="2" maxlength="500" required
                               placeholder="e.g. Physical count on {{ now()->format('d M') }}"
-                              class="ccc-input @error('reason') is-invalid @enderror">{{ old('reason') }}</textarea>
+                              class="ccc-input @error('reason') is-invalid @enderror">{{ \App\Support\OldInput::get('reason') }}</textarea>
                     <x-field-error name="reason" />
                     <p class="ccc-help">Saved in the storage activity history with your name.</p>
                 </div>

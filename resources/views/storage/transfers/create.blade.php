@@ -4,9 +4,9 @@
 
 @section('content')
     @php
-        $selectedItemId = (int) old('inventory_item_id', $selectedItemId);
-        $selectedFromId = (int) old('from_location_id', $selectedFromId);
-        $selectedToId = (int) old('to_location_id');
+        $selectedItemId = (int) \App\Support\OldInput::get('inventory_item_id', $selectedItemId);
+        $selectedFromId = (int) \App\Support\OldInput::get('from_location_id', $selectedFromId);
+        $selectedToId = (int) \App\Support\OldInput::get('to_location_id');
         $currentItem = $items->firstWhere('id', $selectedItemId);
 
         // Data for the live "after the transfer" preview in storage-forms.js
@@ -42,7 +42,7 @@
 
     <form method="POST" action="{{ route('storage.transfers.store') }}" class="ccc-card ccc-form-card" data-transfer-form>
         @csrf
-        <input type="hidden" name="request_token" value="{{ old('request_token', $token) }}">
+        <input type="hidden" name="request_token" value="{{ \App\Support\OldInput::get('request_token', $token) }}">
         <script type="application/json" data-form-data>@json($formData)</script>
 
         <div class="ccc-form-section">
@@ -93,7 +93,7 @@
                     <label for="quantity" class="ccc-label">Transfer quantity <span class="ccc-required">*</span></label>
                     <div class="ccc-input-group is-suffix">
                         <input type="number" id="quantity" name="quantity" min="0.01" step="0.01" required
-                               value="{{ old('quantity') }}"
+                               value="{{ \App\Support\OldInput::get('quantity') }}"
                                placeholder="e.g. 5"
                                class="ccc-input @error('quantity') is-invalid @enderror">
                         <span class="ccc-input-addon" data-unit-label>{{ $currentItem?->unit ?? 'unit' }}</span>
@@ -114,7 +114,7 @@
                     <label for="reason" class="ccc-label">Transfer reason <span class="ccc-optional">(optional)</span></label>
                     <textarea id="reason" name="reason" rows="2" maxlength="500"
                               placeholder="e.g. Freezer A being defrosted"
-                              class="ccc-input @error('reason') is-invalid @enderror">{{ old('reason') }}</textarea>
+                              class="ccc-input @error('reason') is-invalid @enderror">{{ \App\Support\OldInput::get('reason') }}</textarea>
                     <x-field-error name="reason" />
                 </div>
 

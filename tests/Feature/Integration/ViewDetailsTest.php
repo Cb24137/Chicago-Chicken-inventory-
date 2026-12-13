@@ -110,12 +110,15 @@ class ViewDetailsTest extends TestCase
 
     public function test_waste_record_details(): void
     {
+        // Recorded by the signed-in staff member, who may therefore edit it
+        $this->actingAs($this->staff);
+
         $record = WasteExpiryRecord::create([
             'item_name' => 'Fresh milk', 'quantity' => 2, 'unit' => 'litre', 'reason' => 'expired',
             'expiry_date' => '2026-10-10', 'record_date' => '2026-10-12', 'description' => 'Found at the back of the fridge',
         ]);
 
-        $this->actingAs($this->staff)->get(route('waste-expiry.index'))
+        $this->get(route('waste-expiry.index'))
             ->assertSee(route('waste-expiry.show', $record), false);
 
         $response = $this->get(route('waste-expiry.show', $record))

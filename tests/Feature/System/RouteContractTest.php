@@ -29,6 +29,7 @@ class RouteContractTest extends TestCase
         'GET admin/supplier-accounts/{account}/edit' => ['admin.supplier-accounts.edit', 'edit', ['web', 'auth', 'active', NoCacheMiddleware::class, 'admin']],
         'PATCH admin/supplier-accounts/{account}/status' => ['admin.supplier-accounts.status', 'updateStatus', ['web', 'auth', 'active', NoCacheMiddleware::class, 'admin']],
         'GET admin/supplier-approvals' => ['admin.supplier-approvals.index', 'index', ['web', 'auth', 'active', NoCacheMiddleware::class, 'admin']],
+        'GET admin/waste-audit' => ['admin.waste-audit.index', 'index', ['web', 'auth', 'active', NoCacheMiddleware::class, 'admin']],
         'GET dashboard' => ['dashboard', 'index', ['web', 'auth', 'active', NoCacheMiddleware::class]],
         'GET inventory' => ['inventory.index', 'index', ['web', 'auth', 'active', NoCacheMiddleware::class, 'role:admin,staff']],
         'POST inventory' => ['inventory.store', 'store', ['web', 'auth', 'active', NoCacheMiddleware::class, 'role:admin,staff']],
@@ -105,6 +106,7 @@ class RouteContractTest extends TestCase
         'GET waste-expiry/{wasteExpiryRecord}' => ['waste-expiry.show', 'show', ['web', 'auth', 'active', NoCacheMiddleware::class, 'role:admin,staff']],
         'PUT|PATCH waste-expiry/{wasteExpiryRecord}' => ['waste-expiry.update', 'update', ['web', 'auth', 'active', NoCacheMiddleware::class, 'role:admin,staff']],
         'GET waste-expiry/{wasteExpiryRecord}/edit' => ['waste-expiry.edit', 'edit', ['web', 'auth', 'active', NoCacheMiddleware::class, 'role:admin,staff']],
+        'PATCH waste-expiry/{wasteExpiryRecord}/restore' => ['waste-expiry.restore', 'restore', ['web', 'auth', 'active', NoCacheMiddleware::class, 'role:admin,staff']],
     ];
 
     private function actualRoutes(): array
@@ -133,7 +135,7 @@ class RouteContractTest extends TestCase
         sort($expected);
         sort($actual);
 
-        $this->assertCount(91, $actual);
+        $this->assertCount(93, $actual);
         $this->assertSame([], array_values(array_diff($expected, $actual)), 'Routes missing');
         $this->assertSame([], array_values(array_diff($actual, $expected)), 'Routes added');
     }
@@ -154,8 +156,8 @@ class RouteContractTest extends TestCase
     {
         $named = array_filter(array_map(fn ($row) => $row[0], self::ROUTES));
 
-        $this->assertCount(88, $named);
-        $this->assertCount(88, array_unique($named));
+        $this->assertCount(90, $named);
+        $this->assertCount(90, array_unique($named));
 
         // A few URLs built from names, as views, redirects and tests use them
         $this->assertSame(url('/inventory/7/edit'), route('inventory.edit', 7));

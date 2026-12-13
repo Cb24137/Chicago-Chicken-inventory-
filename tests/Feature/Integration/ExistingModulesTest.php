@@ -122,7 +122,9 @@ class ExistingModulesTest extends TestCase
         $this->actingAs($this->staff)->delete(route('waste-expiry.destroy', $record))
             ->assertRedirect(route('waste-expiry.index'));
 
-        $this->assertModelMissing($record);
+        // Deleted waste records leave the list but stay restorable (Module 4)
+        $this->assertSoftDeleted($record);
+        $this->get(route('waste-expiry.show', $record))->assertNotFound();
     }
 
     public function test_module_pages_use_the_shared_layout_and_sidebar(): void

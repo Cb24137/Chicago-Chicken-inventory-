@@ -7,9 +7,8 @@ use App\Models\WasteExpiryRecord;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-// Module 4: validation and missing-record handling for waste records,
-// recorded before the MVC reorganisation moves this validation into a
-// Form Request. Behaviour must stay exactly the same.
+// Module 4: validation and missing-record handling for waste records
+// (tactic S3 "validate input"; SQAP TC-02, TC-03, TC-04 and TC-13).
 class WasteExpiryValidationTest extends TestCase
 {
     use RefreshDatabase;
@@ -38,7 +37,8 @@ class WasteExpiryValidationTest extends TestCase
 
     private function savedRecord(): WasteExpiryRecord
     {
-        return WasteExpiryRecord::create($this->validRecord());
+        // Recorded by the staff member, who may therefore still edit it
+        return WasteExpiryRecord::factory()->ownedBy($this->staff)->create($this->validRecord());
     }
 
     private function unchanged(WasteExpiryRecord $record): void
@@ -65,11 +65,11 @@ class WasteExpiryValidationTest extends TestCase
     {
         $invalid = [
             'item_name' => [str_repeat('x', 256)],
-            'quantity' => ['0', '-1', 'lots'],
-            'unit' => [str_repeat('u', 31)],
+            'quantity' => ['0', '-1', 'lots', '2.555', '100000'],
+            'unit' => [str_repeat('u', 31), 'banana', 'KG'],
             'reason' => ['stolen', 'Expired'],
             'expiry_date' => ['not-a-date', '2026-02-31'],
-            'record_date' => ['yesterday-ish', '2026-13-01'],
+            'record_date' => ['yesterday-ish', '2026-13-01', '2999-01-01'],
             'description' => [str_repeat('d', 2001)],
         ];
 
@@ -99,21 +99,60 @@ class WasteExpiryValidationTest extends TestCase
         $this->assertSame(0, WasteExpiryRecord::whereNotNull('expiry_date')->count());
     }
 
-    // CHARACTERIZATION of current behaviour (known issue 7 in the audit, a
-    // separate decision): the form offers 8 units, but the server accepts any
-    // text of up to 30 characters. This records today's behaviour so the
-    // refactor keeps it; it does not mean the behaviour is intended.
-    public function test_characterization_any_unit_text_up_to_30_characters_is_currently_accepted(): void
+    // TC-04: the unit is an allow-list on the server. A tampered request
+    // cannot store a unit that the form does not offer.
+    public function test_only_units_from_the_configured_list_are_accepted(): void
     {
-        $this->actingAs($this->staff)
-            ->post(route('waste-expiry.store'), $this->validRecord(['unit' => 'banana']))
-            ->assertSessionHasNoErrors();
+        foreach (config('waste.units') as $unit) {
+            $this->actingAs($this->staff)
+                ->post(route('waste-expiry.store'), $this->validRecord(['unit' => $unit]))
+                ->assertSessionHasNoErrors();
+        }
+
+        $this->assertSame(config('waste.units'), WasteExpiryRecord::orderBy('id')->pluck('unit')->all());
+
+        foreach (['banana', 'barrel', str_repeat('u', 30)] as $unit) {
+            $this->post(route('waste-expiry.store'), $this->validRecord(['unit' => $unit]))
+                ->assertSessionHasErrors(['unit' => 'Please choose a unit from the list.']);
+        }
+
+        $this->assertSame(count(config('waste.units')), WasteExpiryRecord::count());
+    }
+
+    // TC-03: quantity boundaries
+    public function test_quantity_boundaries(): void
+    {
+        foreach (['0.01', '1', '2.5', '99999.99'] as $accepted) {
+            $this->actingAs($this->staff)
+                ->post(route('waste-expiry.store'), $this->validRecord(['quantity' => $accepted]))
+                ->assertSessionHasNoErrors();
+        }
+
+        foreach (['0', '0.00', '-0.01', '0.001', '2.555', '100000', 'two', ''] as $rejected) {
+            $this->post(route('waste-expiry.store'), $this->validRecord(['quantity' => $rejected]))
+                ->assertSessionHasErrors('quantity');
+        }
+
+        $this->assertSame(['0.01', '1.00', '2.50', '99999.99'], WasteExpiryRecord::orderBy('id')->pluck('quantity')->all());
+    }
+
+    // The record date may be today but never a future day
+    public function test_the_record_date_cannot_be_in_the_future(): void
+    {
+        $this->travelTo('2026-12-01 23:30:00');
 
         $this->actingAs($this->staff)
-            ->post(route('waste-expiry.store'), $this->validRecord(['unit' => str_repeat('u', 30)]))
+            ->post(route('waste-expiry.store'), $this->validRecord(['record_date' => '2026-12-01']))
             ->assertSessionHasNoErrors();
 
-        $this->assertSame(['banana', str_repeat('u', 30)], WasteExpiryRecord::orderBy('id')->pluck('unit')->all());
+        $this->post(route('waste-expiry.store'), $this->validRecord(['record_date' => '2026-12-02']))
+            ->assertSessionHasErrors(['record_date' => 'The record date cannot be in the future.']);
+
+        // The expiry date is free: an item can be wasted before or after it
+        $this->post(route('waste-expiry.store'), $this->validRecord(['expiry_date' => '2027-01-15', 'record_date' => '2026-12-01']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, WasteExpiryRecord::count());
     }
 
     public function test_invalid_updates_are_rejected_and_change_nothing(): void
@@ -190,7 +229,7 @@ class WasteExpiryValidationTest extends TestCase
 
     public function test_fields_outside_the_form_are_ignored(): void
     {
-        $extra = ['id' => 999, 'created_at' => '2000-01-01 00:00:00'];
+        $extra = ['id' => 999, 'created_at' => '2000-01-01 00:00:00', 'created_by' => 12345, 'stock_deducted' => 50];
 
         $this->actingAs($this->staff)
             ->post(route('waste-expiry.store'), $this->validRecord($extra))
@@ -200,6 +239,7 @@ class WasteExpiryValidationTest extends TestCase
         $record = WasteExpiryRecord::sole();
         $this->assertNotSame(999, $record->id);
         $this->assertNotSame('2000-01-01', $record->created_at->toDateString());
+        $this->assertSame([$this->staff->id, null], [$record->created_by, $record->stock_deducted]);
 
         $this->put(route('waste-expiry.update', $record), $this->validRecord($extra + ['item_name' => 'Cream']))
             ->assertSessionHasNoErrors()

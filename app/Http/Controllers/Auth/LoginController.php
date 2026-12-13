@@ -5,9 +5,15 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class LoginController extends Controller
 {
+    // Failed sign-ins allowed per email and IP address before a short lock
+    private const MAX_ATTEMPTS = 5;
+    private const DECAY_SECONDS = 60;
+
     public function showLoginForm()
     {
         return view('auth.login');
@@ -20,7 +26,21 @@ class LoginController extends Controller
             'password' => ['required'],
         ]);
 
+        // Limit repeated wrong passwords for one email from one address
+        // (5 a minute), so passwords cannot be guessed by trial and error
+        $throttleKey = Str::transliterate(Str::lower((string) $request->input('email')) . '|' . $request->ip());
+
+        if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_ATTEMPTS)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            return back()->withErrors([
+                'email' => "Too many sign-in attempts. Please try again in {$seconds} seconds.",
+            ])->onlyInput('email');
+        }
+
         if (Auth::attempt($credentials)) {
+            RateLimiter::clear($throttleKey);
+
             $user = Auth::user();
 
             // Disabled accounts cannot sign in
@@ -49,6 +69,8 @@ class LoginController extends Controller
 
             return redirect()->intended('/dashboard');
         }
+
+        RateLimiter::hit($throttleKey, self::DECAY_SECONDS);
 
         return back()->withErrors([
             'email' => 'Invalid email or password.',

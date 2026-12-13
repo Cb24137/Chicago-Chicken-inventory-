@@ -36,6 +36,7 @@
                 ['admin.staff.index', 'admin.staff.*', 'staff', 'Staff Management', null],
                 ['admin.supplier-accounts.index', 'admin.supplier-accounts.*', 'lock', 'Supplier Accounts', null],
                 ['admin.supplier-approvals.index', 'admin.supplier-approvals.*', 'check-circle', 'Supplier Approvals', null],
+                ['admin.waste-audit.index', 'admin.waste-audit.*', 'shield', 'Waste Audit Trail', null],
                 ['notifications.index', 'notifications.*', 'bell', 'Notifications', $unreadBadge],
             ],
         ],

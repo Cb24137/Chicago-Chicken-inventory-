@@ -21,6 +21,7 @@ use App\Http\Controllers\Reports\ReportController;
 use App\Http\Controllers\SupplierPortal\DashboardController as SupplierDashboardController;
 use App\Http\Controllers\SupplierPortal\OrderController as SupplierOrderController;
 use App\Http\Controllers\SupplierPortal\ProfileController as SupplierProfileController;
+use App\Http\Controllers\WasteExpiry\WasteAuditController;
 use App\Http\Controllers\WasteExpiry\WasteExpiryRecordController;
 // ========================================
 // HOME PAGE
@@ -213,6 +214,13 @@ Route::middleware([
         // MODULE 4: WASTE & EXPIRY MANAGEMENT
         // ========================================
 
+        // Undo a delete, or restore a deleted record (checked by
+        // WasteExpiryRecordPolicy; a deleted record is still found here)
+        Route::patch('/waste-expiry/{wasteExpiryRecord}/restore', [WasteExpiryRecordController::class, 'restore'])
+            ->withTrashed()
+            ->name('waste-expiry.restore');
+
+        // Every action is checked again by WasteExpiryRecordPolicy
         Route::resource('waste-expiry', WasteExpiryRecordController::class)
             ->parameters(['waste-expiry' => 'wasteExpiryRecord']);
 
@@ -384,6 +392,10 @@ Route::middleware([
             // Supplier approval monitor and response history
             Route::get('/supplier-approvals', [SupplierApprovalController::class, 'index'])
                 ->name('supplier-approvals.index');
+
+            // Module 4: waste audit trail and deleted records (read-only)
+            Route::get('/waste-audit', [WasteAuditController::class, 'index'])
+                ->name('waste-audit.index');
         });
 
 

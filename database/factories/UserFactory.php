@@ -32,6 +32,23 @@ class UserFactory extends Factory
         ];
     }
 
+    // Role states used by the tests: User::factory()->admin()->create()
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => ['role' => 'admin']);
+    }
+
+    public function staff(): static
+    {
+        return $this->state(fn (array $attributes) => ['role' => 'staff']);
+    }
+
+    // A supplier portal account (pass supplier_id to link it to a supplier)
+    public function supplier(): static
+    {
+        return $this->state(fn (array $attributes) => ['role' => 'supplier']);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

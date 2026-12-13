@@ -58,8 +58,10 @@ class PageAccessMatrixTest extends TestCase
         $assignment = StorageAssignment::create([
             'inventory_item_id' => $item->id, 'storage_location_id' => $location->id, 'quantity' => 4,
         ]);
-        $waste = WasteExpiryRecord::create([
+        // Recorded by the staff member, so both staff and admin may edit it
+        $waste = WasteExpiryRecord::forceCreate([
             'item_name' => 'Milk', 'quantity' => 1, 'unit' => 'litre', 'reason' => 'expired', 'record_date' => today(),
+            'created_by' => $staff->id,
         ]);
 
         $this->users = ['admin' => $admin, 'staff' => $staff, 'supplier' => $supplierUser];
@@ -96,6 +98,7 @@ class PageAccessMatrixTest extends TestCase
             'admin.supplier-accounts.create' => [route('admin.supplier-accounts.create'), self::ADMIN_ONLY],
             'admin.supplier-accounts.edit' => [route('admin.supplier-accounts.edit', $supplierUser), self::ADMIN_ONLY],
             'admin.supplier-approvals.index' => [route('admin.supplier-approvals.index'), self::ADMIN_ONLY],
+            'admin.waste-audit.index' => [route('admin.waste-audit.index'), self::ADMIN_ONLY],
 
             // Module 3: Food Storage & Inventory Location
             'storage-locations.index' => [route('storage-locations.index'), self::INTERNAL],

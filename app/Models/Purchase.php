@@ -65,10 +65,8 @@ class Purchase extends Model
         'pcs' => 'pieces',
     ];
 
-    // Order-level fields. The products are in purchase_items; the old
-    // single-item columns (item_name, quantity, unit, unit_price,
-    // inventory_item_id) are a read-only copy for orders made before
-    // multi-item orders, and are no longer written.
+    // Order-level fields only. Product details, prices, quantities and
+    // received quantities are stored in purchase_items.
     protected $fillable = [
         'supplier_id',
         'total_cost',
@@ -87,10 +85,7 @@ class Purchase extends Model
     ];
 
     protected $casts = [
-        'quantity' => 'decimal:2',
-        'unit_price' => 'decimal:2',
         'total_cost' => 'decimal:2',
-        'stock_added_quantity' => 'decimal:2',
         'purchase_date' => 'date',
         'received_at' => 'datetime',
         'stock_added_at' => 'datetime',
@@ -148,7 +143,7 @@ class Purchase extends Model
     public static function createWithItems(array $attributes, array $lines): self
     {
         return DB::transaction(function () use ($attributes, $lines) {
-            $lines = array_map(fn (array $line) => $line + [
+            $lines = array_map(fn(array $line) => $line + [
                 'subtotal' => isset($line['unit_price'])
                     ? PurchaseItem::calculateSubtotal($line['quantity'], $line['unit_price'])
                     : null,
@@ -348,7 +343,7 @@ class Purchase extends Model
     // older line ordered in boxes for an item stocked in kg)
     public function incompatibleItems()
     {
-        return $this->items->filter(fn (PurchaseItem $line) => $line->inventoryItem
+        return $this->items->filter(fn(PurchaseItem $line) => $line->inventoryItem
             && self::convertToInventoryUnit(1, $line->unit, $line->inventoryItem->unit) === null);
     }
 
@@ -366,13 +361,13 @@ class Purchase extends Model
         }
 
         $lines = $this->items()->with('inventoryItem')->get()
-            ->map(fn (PurchaseItem $line) => [
+            ->map(fn(PurchaseItem $line) => [
                 $line,
                 $line->inventoryItem
                     ? self::convertToInventoryUnit((float) $line->quantity, $line->unit, $line->inventoryItem->unit)
                     : null,
             ])
-            ->filter(fn (array $pair) => $pair[1] !== null);
+            ->filter(fn(array $pair) => $pair[1] !== null);
 
         if ($lines->isEmpty()) {
             return [];
